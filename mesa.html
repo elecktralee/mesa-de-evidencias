@@ -232,7 +232,7 @@ async function dadosCampo(r){
     W=(sj.data||[]).map(d=>d.citingPaper?{...d.citingPaper,contexts:d.contexts||[]}:null).filter(Boolean).map(p=>({titulo:p.title||"",ano:p.year||"",doi:(p.externalIds?.DOI||"").toLowerCase(),resumo:((p.contexts||[]).join(" … ")+" "+(p.abstract||"")).trim().slice(0,1800),venue:p.venue||""}));
     if(W.length){via="Semantic Scholar";venues=new Set(W.map(w=>w.venue).filter(Boolean)).size;cit=W.slice(0,5).map(w=>({...w,resumo:w.resumo.slice(0,600)}));varr=W.filter(w=>w.resumo).length}}catch(e){}}
   {try{const RX0=/(first to (describe|report|show|propose|demonstrate|identify)|pioneer|seminal|landmark|originally (described|proposed|introduced|developed)|(introduced|coined) (by|the (term|concept))|foundational|classic (study|work|paper)|pioneiro|seminal|originalmente|proposto (por|originalmente))/i;
-    W.forEach(w=>{const m=w.resumo.match(RX0);if(m&&semInd.length<3){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());semInd.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-120),i+200)})}})
+    W.forEach(w=>{const m=w.resumo.match(RX0);if(m&&semInd.length<6){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());semInd.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-120),i+200)})}})
     const RX=/(fail(ed|ure)? to (replicate|confirm|reproduce)|contradict|in contrast to (previous|earlier|prior)|inconsistent with|did not (confirm|support|replicate)|no evidence (of|for|that)|contrary to|challenge[sd]? the|não (replic|confirm|corrobor)|contradiz|em contraste com)/i;
     W.forEach(w=>{const m=w.resumo.match(RX);if(m&&sinais.length<3){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());sinais.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-80),i+160)})}})}catch(e){}}
   let sust=venues!=null?{paises:null,revistas:venues,total:j.cited_by_count||W.length}:null;
@@ -269,11 +269,12 @@ function criterios(r,base){const g=r.verif?.reg||{},c=r.campo;const idade=g.ano?
  else if(rec){sem=false;semTxt="Não é seminal: é recente, então entra pela janela de 5 anos."}
  else if(idade!==null&&c&&c.citacoes<30){sem=false;semTxt=`Não se adapta ao critério: ${c.citacoes} citações em ${idade} anos.`}
  else{sem=null;semTxt=`A confirmar${c?`: ${c.citacoes} citações em ${idade??"?"} anos, o que permite ser seminal`:""}. Confirma-se com a frase de outro trabalho que o credite como origem.`}
- const si=c?.semInd||[];let acS="";
- if(sem===null){if(si.length){semTxt=`Indício de origem em ${si.length} trabalho(s) que citam este (via ${c.via||"OpenAlex"}): “${si[0].trecho.replace(/\s+/g," ").trim().slice(0,200)}…” — ${si[0].titulo.slice(0,70)}, ${si[0].ano}. Confira no trabalho e aceite como prova.`;acS=si.map((x,i)=>`<button data-act="aceitar-prova" data-id="${r.id}" data-i="${i}">Aceitar indício ${i+1} como prova</button>`).join(" ")}
+ const si=c?.semInd||[];let acS="";const NSEM=3;
+ if(sem===null){
+  if(si.length>=NSEM){semTxt=`Prova de crédito de origem: ${si.length} trabalhos independentes que citam este o apresentam como origem (via ${c.via||"OpenAlex"}). Exemplo: “${si[0].trecho.replace(/\\s+/g," ").trim().slice(0,160)}…” — ${si[0].titulo.slice(0,60)}, ${si[0].ano}. Falta só a primazia (nenhuma obra mais antiga da linha), que a Mesa ainda não calcula: confira e aceite.`;acS=`<button data-act="aceitar-prova" data-id="${r.id}">Conferi: aceitar as ${si.length} provas</button>`}
+  else if(si.length){semTxt=`Prova incompleta: ${si.length} de ${NSEM} trabalhos independentes o creditam como origem (“${si[0].trecho.replace(/\\s+/g," ").trim().slice(0,140)}…” — ${si[0].titulo.slice(0,60)}, ${si[0].ano}). Sem as ${NSEM}, não é marcado como seminal.`;acS=acaoBuscar(r,"Buscar de novo")}
   else if(!c)acS=acaoBuscar(r,"Buscar citantes agora");
-  else acS=acaoBuscar(r,"Buscar de novo")+" Para procurar à mão: "+linksCitantes(r);
-  if(c&&!si.length)semTxt+=" A Mesa varreu os citantes disponíveis e não achou frase de crédito de origem.";}
+  else{semTxt+=" A Mesa varreu os citantes disponíveis e não achou frase de crédito de origem. Sem prova, não é marcado como seminal.";acS=acaoBuscar(r,"Buscar de novo")+" Para procurar à mão: "+linksCitantes(r)}}
  C.push({k:"seminal",nome:"Seminal",peso:true,ok:sem,txt:semTxt,de:r.seminal?"você / IA ✦":"Mesa, citantes ("+(c?.via||"OpenAlex")+")",acao:acS});
  const topc=c&&quartil(c.citacoes,base.map(x=>x.campo?.citacoes));
  C.push({k:"cit",nome:"Citações",peso:true,ok:c?topc:null,txt:c?`${c.citacoes} no total (${Object.entries(c.contagens||{OpenAlex:c.citacoes}).map(([k,v])=>k+" "+v).join(", ")}), ${c.ult5!=null?c.ult5+" nos últimos 5 anos":"últimos 5 anos não informados pela fonte da maior contagem"}${topc?"; entre os mais citados do texto":""}.`:"Dados do campo ainda não buscados.",de:"OpenAlex"});
@@ -422,6 +423,34 @@ Referências
 
 3. Rumelhart, D. (1986). Learning representations by back-propagating errors. Nature, 323, 533-536.`;
 
+function recalcOrfas(){const c=new Set(S.occ.flatMap(o=>o.refIds));S.orfasCorpo=S.occ.filter(o=>!o.refIds.length);S.orfasRefs=S.refs.filter(r=>!c.has(r.id))}
+function tokensOc(o){const t=(o.raw||"").replace(/\(?\b(19|20)\d{2}[a-z]?\)?/g," ").replace(/\bet al\.?|\be\b|\band\b|&/gi," ");return [...new Set((t.match(/[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\p{L}'’-]{2,}/gu)||[]))]}
+function anoOc(o){const m=(o.raw||"").match(/\b(19|20)\d{2}/);return m?+m[0]:0}
+function candidatasRef(o){const tk=tokensOc(o).map(norm),y=anoOc(o);
+ return S.refs.map(r=>{const rn=norm(r.raw.slice(0,200));const hit=tk.filter(t=>t.length>2&&rn.includes(t));if(!hit.length)return null;const dy=y&&r.year?Math.abs(+r.year-y):null;return{r,hit,dy,sc:hit.length*2-(dy==null?0.5:Math.min(dy,5)*0.4)}}).filter(Boolean).sort((a,b)=>b.sc-a.sc).slice(0,3)}
+function mencoesRef(r){const doc=S.doc||"";const cut=(()=>{const m=[...doc.matchAll(/\n\s*#*\s*(refer[eê]ncias( bibliogr[aá]ficas)?|references|bibliografia)\s*\n/gi)];return m.length?m[m.length-1].index:doc.length})();
+ const sn=(r.surname||"").trim();if(sn.length<3)return[];const out=[];const re=new RegExp("\\b"+sn.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","gi");let m;
+ while((m=re.exec(doc.slice(0,cut)))&&out.length<3){const i=m.index;out.push({pos:i,ctx:doc.slice(Math.max(0,i-90),i+130).replace(/\s+/g," ").trim()})}return out}
+function htmlOrfas(){
+ const oc=S.orfasCorpo,or=S.orfasRefs;
+ const bOc=oc.map(o=>{const i=S.occ.indexOf(o),cands=candidatasRef(o),bus=o.busca;
+  return `<div class="bloco"><b>${esc(o.raw)}</b> · p. ${esc(o.pagina)}\n${esc((o.frase||"").slice(0,220))}</div>
+  ${cands.length?`<p class="soft small">Referências da lista que parecem ser esta:</p>`+cands.map(c=>`<div class="row" style="align-items:center"><span>${c.r.n}. ${esc(curto(c.r.raw,130))} <span class="soft small">(${c.hit.length} nome(s) batem${c.dy==null?"":", ano difere "+c.dy})</span></span><button data-act="ligar-oc" data-i="${i}" data-ref="${c.r.id}">É esta, ligar</button></div>`).join(""):`<p class="soft small">Nenhuma referência da lista combina com o nome. A referência pode estar faltando.</p>`}
+  <div class="row"><button data-act="buscar-oc" data-i="${i}" ${o.buscando?"disabled":""}>${o.buscando?"Buscando…":"Procurar nos bancos"}</button></div>
+  ${bus&&bus.erro?`<p class="msg">${esc(bus.erro)}</p>`:""}${bus&&bus.lista?(bus.lista.length?bus.lista.map((g,k)=>`<div class="bloco">${esc(g.autor)} (${esc(g.ano)}). ${esc(g.titulo)}. ${esc(g.revista)}\n${g.doi?"DOI: "+esc(g.doi):"Sem DOI"} · fonte: ${esc(g.fonte)}</div><div class="row"><button data-act="add-ref-oc" data-i="${i}" data-k="${k}">É este: acrescentar à lista de referências</button></div>`).join(""):`<p class="msg">Nenhum registro combina. Confira o nome no texto original.</p>`):""}`}).join("");
+ const bOr=or.map(r=>{const m=mencoesRef(r);return `<div class="bloco"><b>${r.n}.</b> ${esc(curto(r.raw,170))}</div>${m.length?`<p class="soft small">O sobrenome aparece no corpo em:</p>`+m.map((x,k)=>`<div class="row" style="align-items:center"><span class="soft small">…${esc(x.ctx)}…</span><button data-act="ligar-ref" data-ref="${r.id}" data-k="${k}">Esta é a citação, ligar</button></div>`).join(""):`<p class="soft small">O sobrenome não aparece no corpo. A referência pode estar sobrando.</p>`}`}).join("");
+ return `<details ${oc.length?"open":""}><summary>Citações sem referência (${oc.length})</summary>${oc.length?bOc:'<p class="soft">Nenhuma.</p>'}</details>
+ <details ${or.length?"open":""}><summary>Referências que ninguém cita (${or.length})</summary>${or.length?bOr:'<p class="soft">Nenhuma.</p>'}</details>`}
+async function buscarOc(o){
+ const tk=tokensOc(o),y=anoOc(o);if(!tk.length){o.busca={erro:"Não consegui ler o nome do autor nesta citação."};return}
+ const q=tk.join(" ");const fy=y?`&filter=from-pub-date:${y-1},until-pub-date:${y+1}`:"";const L=[];
+ try{(((await json("https://api.crossref.org/works?rows=6&query.author="+encodeURIComponent(tk[0])+"&query.bibliographic="+encodeURIComponent((o.frase||"").slice(0,120))+fy)).message||{}).items||[]).forEach(i=>L.push(deCrossref(i)))}catch(e){}
+ try{((await json("https://api.openalex.org/works?per-page=5&search="+encodeURIComponent(q+" "+(o.frase||"").slice(0,100))+(y?"&filter=publication_year:"+(y-1)+"-"+(y+1):""))).results||[]).forEach(w=>L.push(deOpenAlex(w)))}catch(e){}
+ const tkn=tk.map(norm);const ok=L.filter(g=>g.titulo&&tkn.some(t=>norm(g.autor||"").includes(t)||norm(g.revista||"").includes(t))&&(!y||Math.abs(+g.ano-y)<=1));
+ const vistos=new Set(),u=ok.filter(g=>{const k=(g.doi||norm(g.titulo)).slice(0,80);if(vistos.has(k))return false;vistos.add(k);return true}).slice(0,5);
+ o.busca={lista:u}}
+function acrescentaRef(g){const n=S.refs.length+1;const raw=`${g.autor} (${g.ano}). ${g.titulo}. ${g.revista||""}`.trim();return{id:"ref-"+Date.now().toString(36),n,raw,doi:g.doi||"",year:String(g.ano||""),surname:g.autor||"",title:g.titulo||"",estado:g.doi?"pronto":"conferir-metadado",perna:"",prova:"",acrescentada:true}}
+function recalcSalvar(id){recalcOrfas();S.aberto=id||"";salvar();render()}
 function e0(){
  const c=S.refs.length?{refs:S.refs.length,occ:S.occ.length,oc:S.orfasCorpo.length,or:S.orfasRefs.length,d:S.dups.length,doi:S.refs.filter(r=>r.doi).length}:null;
  return `<h2>Entrada</h2><p class="soft">Cole o texto com as referências, só o bloco de referências ou DOIs, um por linha. A coleta roda neste aparelho, sem IA.</p>
@@ -429,8 +458,7 @@ function e0(){
  <label for="docfile">Ou escolha um arquivo .md ou .txt</label><input type="file" id="docfile" accept=".md,.txt,text/plain">
  <div class="row"><button class="primary" data-act="coletar">Coletar referências e citações</button><button data-act="exemplo">Carregar exemplo sintético</button></div>
  ${c?`<div class="resumo"><div><b>${c.refs}</b>referências</div><div><b>${c.doi}</b>com DOI</div><div><b>${c.occ}</b>citações no corpo</div><div><b>${c.oc+c.or}</b>órfãs</div><div><b>${c.d}</b>duplicadas</div></div>
- <details><summary>Citações sem referência (${c.oc})</summary>${lista(S.orfasCorpo.map(o=>`${esc(o.raw)} — ${esc(o.frase.slice(0,160))}`),"Nenhuma.")}</details>
- <details><summary>Referências que ninguém cita (${c.or})</summary>${lista(S.orfasRefs.map(r=>`${r.n}. ${esc(r.raw.slice(0,160))}`),"Nenhuma.")}</details>
+ ${htmlOrfas()}
  <details><summary>Referências duplicadas (${c.d})</summary>${lista(S.dups.map(d=>`${esc(d.a)} e ${esc(d.b)}`),"Nenhuma.")}</details>
  <p class="soft small">Próximo passo: conferir cada referência numa fonte externa antes de comparar com o corpo.</p>`:""}
  <div id="aviso" class="msg" role="status"></div>`;
@@ -898,10 +926,14 @@ document.addEventListener("click",async ev=>{
  else if(a==="texto-todos"){verificando=true;const ids=new Set(S.occ.flatMap(o=>o.refIds));const al=S.refs.filter(r=>!MD[r.id]&&(b.dataset.escopo==="occ"?ids.has(r.id):r.keep===true));let i=0,n=0;for(const r of al){i++;prog=`Buscando texto ${i} de ${al.length}: ${(r.verif?.reg?.titulo||r.raw).slice(0,50)}…`;if($("prog"))$("prog").textContent=prog;let res="erro";try{res=await buscarTextoAberto(r)}catch(e){}if(res==="ok"){n++;S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triage(o.frase,MD[r.id])})}salvar()}verificando=false;prog=`Texto aberto obtido de ${n} de ${al.length} fontes. As demais precisam do Markdown anexado.`;salvar();render()}
  else if(a==="core-sel"){S.coreSel=S.coreSel===id?"":id;salvar();render()}
  else if(a==="ir-nucleo"){ir(2)}
+ else if(a==="ligar-oc"){const o=S.occ[+b.dataset.i];if(o&&!o.refIds.includes(b.dataset.ref))o.refIds.push(b.dataset.ref);recalcSalvar()}
+ else if(a==="buscar-oc"){const o=S.occ[+b.dataset.i];o.buscando=true;render();try{await buscarOc(o)}finally{o.buscando=false}salvar();render()}
+ else if(a==="add-ref-oc"){const o=S.occ[+b.dataset.i],g=o.busca.lista[+b.dataset.k];const nr=acrescentaRef(g);S.refs.push(nr);o.refIds.push(nr.id);o.busca=null;recalcSalvar();aviso("Referência acrescentada à lista (marcada como acrescentada por você). Ela entra na conferência bibliográfica.")}
+ else if(a==="ligar-ref"){const r=S.refs.find(x=>x.id===b.dataset.ref),m=mencoesRef(r)[+b.dataset.k];if(r&&m){S.occ.push({id:"occ-"+(S.occ.length+1)+"m",raw:r.surname,tipo:"ligada à mão",refIds:[r.id],pagina:Nucleo.pageAt(S.doc,m.pos),secao:"",frase:m.ctx});recalcSalvar()}}
  else if(a==="filtro-marca"){S.filtroMarca=b.dataset.marca||"";salvar();render()}
  else if(a==="filtro-tipo"){S.filtroTipo=b.dataset.tipo||"";salvar();render()}
  else if(a==="dados-um"){S.aberto=id;OCUPADA.add(id);b.disabled=true;b.textContent="Buscando…";try{await dadosCampo(r)}finally{OCUPADA.delete(id)}salvar();render()}
- else if(a==="aceitar-prova"){const x=(r.campo?.semInd||[])[+b.dataset.i];if(x){r.seminal="confirmado";r.prova=`${x.trecho.replace(/\s+/g," ").trim()} — ${x.titulo} (${x.ano})${x.doi?" DOI "+x.doi:""}`;salvar();render();aviso("Prova registrada. Confira o trecho no trabalho original.")}}
+ else if(a==="aceitar-prova"){const xs=(r.campo?.semInd||[]);if(xs.length>=3){r.seminal="confirmado";r.prova=xs.map(x=>`${x.trecho.replace(/\s+/g," ").trim()} — ${x.titulo} (${x.ano})${x.doi?" DOI "+x.doi:""}`).join("\n");salvar();render();aviso("Provas registradas. Confira os trechos nos trabalhos originais.")}}
  else if(a==="aplicar-ia"){if(aplicarIA(r)){S.aberto=id;salvar();render();aviso("Conclusões da IA aplicadas à ficha. Confira a prova do seminal no link antes de manter.")}else A("Nenhuma colagem com conclusão reconhecida. Peça à IA para responder nas linhas do formato.",true)}
  else if(a==="resolver-id"){const m=await resolverId(r,$("id"+id).value);S.aberto=id;salvar();render();if(m)aviso(m,true)}
  else if(a==="aceitar-cand"){const c=r.cand;r.verif={estado:"manual",motivo:`Registro aceito por você (${c.g.fonte}).`,reg:c.g,retr:c.av.retr};r.resolvida=true;delete r.cand;S.aberto=id;salvar();render()}
