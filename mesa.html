@@ -232,7 +232,7 @@ async function dadosCampo(r){
     W=(sj.data||[]).map(d=>d.citingPaper?{...d.citingPaper,contexts:d.contexts||[]}:null).filter(Boolean).map(p=>({titulo:p.title||"",ano:p.year||"",doi:(p.externalIds?.DOI||"").toLowerCase(),resumo:((p.contexts||[]).join(" … ")+" "+(p.abstract||"")).trim().slice(0,1800),venue:p.venue||""}));
     if(W.length){via="Semantic Scholar";venues=new Set(W.map(w=>w.venue).filter(Boolean)).size;cit=W.slice(0,5).map(w=>({...w,resumo:w.resumo.slice(0,600)}));varr=W.filter(w=>w.resumo).length}}catch(e){}}
   {try{const RX0=/(first to (describe|report|show|propose|demonstrate|identify)|pioneer|seminal|landmark|originally (described|proposed|introduced|developed)|(introduced|coined) (by|the (term|concept))|foundational|classic (study|work|paper)|pioneiro|seminal|originalmente|proposto (por|originalmente))/i;
-    W.forEach(w=>{const m=w.resumo.match(RX0);if(m&&semInd.length<3){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());semInd.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-120),i+200)})}})
+    W.forEach(w=>{const m=w.resumo.match(RX0);if(m&&semInd.length<6){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());semInd.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-120),i+200)})}})
     const RX=/(fail(ed|ure)? to (replicate|confirm|reproduce)|contradict|in contrast to (previous|earlier|prior)|inconsistent with|did not (confirm|support|replicate)|no evidence (of|for|that)|contrary to|challenge[sd]? the|não (replic|confirm|corrobor)|contradiz|em contraste com)/i;
     W.forEach(w=>{const m=w.resumo.match(RX);if(m&&sinais.length<3){const i=w.resumo.toLowerCase().indexOf(m[0].toLowerCase());sinais.push({titulo:w.titulo,ano:w.ano,doi:w.doi,trecho:w.resumo.slice(Math.max(0,i-80),i+160)})}})}catch(e){}}
   let sust=venues!=null?{paises:null,revistas:venues,total:j.cited_by_count||W.length}:null;
@@ -269,11 +269,12 @@ function criterios(r,base){const g=r.verif?.reg||{},c=r.campo;const idade=g.ano?
  else if(rec){sem=false;semTxt="Não é seminal: é recente, então entra pela janela de 5 anos."}
  else if(idade!==null&&c&&c.citacoes<30){sem=false;semTxt=`Não se adapta ao critério: ${c.citacoes} citações em ${idade} anos.`}
  else{sem=null;semTxt=`A confirmar${c?`: ${c.citacoes} citações em ${idade??"?"} anos, o que permite ser seminal`:""}. Confirma-se com a frase de outro trabalho que o credite como origem.`}
- const si=c?.semInd||[];let acS="";
- if(sem===null){if(si.length){semTxt=`Indício de origem em ${si.length} trabalho(s) que citam este (via ${c.via||"OpenAlex"}): “${si[0].trecho.replace(/\s+/g," ").trim().slice(0,200)}…” — ${si[0].titulo.slice(0,70)}, ${si[0].ano}. Confira no trabalho e aceite como prova.`;acS=si.map((x,i)=>`<button data-act="aceitar-prova" data-id="${r.id}" data-i="${i}">Aceitar indício ${i+1} como prova</button>`).join(" ")}
+ const si=c?.semInd||[];let acS="";const NSEM=3;
+ if(sem===null){
+  if(si.length>=NSEM){semTxt=`Prova de crédito de origem: ${si.length} trabalhos independentes que citam este o apresentam como origem (via ${c.via||"OpenAlex"}). Exemplo: “${si[0].trecho.replace(/\\s+/g," ").trim().slice(0,160)}…” — ${si[0].titulo.slice(0,60)}, ${si[0].ano}. Falta só a primazia (nenhuma obra mais antiga da linha), que a Mesa ainda não calcula: confira e aceite.`;acS=`<button data-act="aceitar-prova" data-id="${r.id}">Conferi: aceitar as ${si.length} provas</button>`}
+  else if(si.length){semTxt=`Prova incompleta: ${si.length} de ${NSEM} trabalhos independentes o creditam como origem (“${si[0].trecho.replace(/\\s+/g," ").trim().slice(0,140)}…” — ${si[0].titulo.slice(0,60)}, ${si[0].ano}). Sem as ${NSEM}, não é marcado como seminal.`;acS=acaoBuscar(r,"Buscar de novo")}
   else if(!c)acS=acaoBuscar(r,"Buscar citantes agora");
-  else acS=acaoBuscar(r,"Buscar de novo")+" Para procurar à mão: "+linksCitantes(r);
-  if(c&&!si.length)semTxt+=" A Mesa varreu os citantes disponíveis e não achou frase de crédito de origem.";}
+  else{semTxt+=" A Mesa varreu os citantes disponíveis e não achou frase de crédito de origem. Sem prova, não é marcado como seminal.";acS=acaoBuscar(r,"Buscar de novo")+" Para procurar à mão: "+linksCitantes(r)}}
  C.push({k:"seminal",nome:"Seminal",peso:true,ok:sem,txt:semTxt,de:r.seminal?"você / IA ✦":"Mesa, citantes ("+(c?.via||"OpenAlex")+")",acao:acS});
  const topc=c&&quartil(c.citacoes,base.map(x=>x.campo?.citacoes));
  C.push({k:"cit",nome:"Citações",peso:true,ok:c?topc:null,txt:c?`${c.citacoes} no total (${Object.entries(c.contagens||{OpenAlex:c.citacoes}).map(([k,v])=>k+" "+v).join(", ")}), ${c.ult5!=null?c.ult5+" nos últimos 5 anos":"últimos 5 anos não informados pela fonte da maior contagem"}${topc?"; entre os mais citados do texto":""}.`:"Dados do campo ainda não buscados.",de:"OpenAlex"});
@@ -932,7 +933,7 @@ document.addEventListener("click",async ev=>{
  else if(a==="filtro-marca"){S.filtroMarca=b.dataset.marca||"";salvar();render()}
  else if(a==="filtro-tipo"){S.filtroTipo=b.dataset.tipo||"";salvar();render()}
  else if(a==="dados-um"){S.aberto=id;OCUPADA.add(id);b.disabled=true;b.textContent="Buscando…";try{await dadosCampo(r)}finally{OCUPADA.delete(id)}salvar();render()}
- else if(a==="aceitar-prova"){const x=(r.campo?.semInd||[])[+b.dataset.i];if(x){r.seminal="confirmado";r.prova=`${x.trecho.replace(/\s+/g," ").trim()} — ${x.titulo} (${x.ano})${x.doi?" DOI "+x.doi:""}`;salvar();render();aviso("Prova registrada. Confira o trecho no trabalho original.")}}
+ else if(a==="aceitar-prova"){const xs=(r.campo?.semInd||[]);if(xs.length>=3){r.seminal="confirmado";r.prova=xs.map(x=>`${x.trecho.replace(/\s+/g," ").trim()} — ${x.titulo} (${x.ano})${x.doi?" DOI "+x.doi:""}`).join("\n");salvar();render();aviso("Provas registradas. Confira os trechos nos trabalhos originais.")}}
  else if(a==="aplicar-ia"){if(aplicarIA(r)){S.aberto=id;salvar();render();aviso("Conclusões da IA aplicadas à ficha. Confira a prova do seminal no link antes de manter.")}else A("Nenhuma colagem com conclusão reconhecida. Peça à IA para responder nas linhas do formato.",true)}
  else if(a==="resolver-id"){const m=await resolverId(r,$("id"+id).value);S.aberto=id;salvar();render();if(m)aviso(m,true)}
  else if(a==="aceitar-cand"){const c=r.cand;r.verif={estado:"manual",motivo:`Registro aceito por você (${c.g.fonte}).`,reg:c.g,retr:c.av.retr};r.resolvida=true;delete r.cand;S.aberto=id;salvar();render()}
