@@ -1,0 +1,102 @@
+"use strict";
+// Núcleo determinístico da Mesa (sem rede, sem IA). Copiado de app.html sem alterar a lógica.
+const norm=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const doiRe=/10\.\d{4,9}\/[^\s"'<>\])}]+/gi;
+function cleanDoi(d){return d.replace(/[.,;]+$/,"").toLowerCase()}
+function pageAt(text,pos){let page=1;const before=text.slice(0,pos);const marks=[...before.matchAll(/(?:<!--\s*p[aá]gina\s+(\d+)\s*-->|\[\s*p[aá]gina\s+(\d+)\s*\]|---\s*page\s+(\d+)|^\s*p[aá]gina\s+(\d+)\s*$)/gim)];if(marks.length){const m=marks[marks.length-1];page=+(m[1]||m[2]||m[3]||m[4])}else page=1+(before.match(/\f/g)||[]).length;return page}
+function sectionAt(text,pos){const before=text.slice(0,pos).split(/\n/);for(let i=before.length-1;i>=0;i--){const l=before[i].trim();const m=l.match(/^#{1,4}\s+(.+)/)||l.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú ]{2,40})$/);if(m)return m[1].trim()}return "sem seção detectada"}
+function sentenceAt(text,pos){let a=Math.max(text.lastIndexOf(".",pos-1),text.lastIndexOf("\n",pos-1))+1;let b=text.indexOf(".",pos);if(b<0)b=Math.min(text.length,pos+240);return text.slice(a,b+1).trim().replace(/\s+/g," ")}
+function parseRefs(block){
+  block=(block||"").trim();if(!block)return[];
+  const lines=block.split(/\n/);let items=[];let cur="";
+  const numbered=lines.some(l=>/^\s*(?:\[\d+\]|\d+[.)])\s+/.test(l));
+  for(const l of lines){
+    if(numbered&&/^\s*(?:\[\d+\]|\d+[.)])\s+/.test(l)){if(cur.trim())items.push(cur.trim());cur=l.replace(/^\s*(?:\[\d+\]|\d+[.)])\s+/,"")}
+    else if(!numbered&&!l.trim()){if(cur.trim())items.push(cur.trim());cur=""}
+    else cur+=(cur?" ":"")+l.trim();
+  }
+  if(cur.trim())items.push(cur.trim());
+  // DOI solto em lote: cada DOI vira item se bloco é só DOIs
+  if(items.length===1&&(block.match(doiRe)||[]).length>1&&block.replace(doiRe,"").replace(/[\s,;]/g,"").length<20)items=[...block.matchAll(doiRe)].map(m=>m[0]);
+  return items.map((raw,i)=>{
+    const doi=(raw.match(doiRe)||[]).map(cleanDoi)[0]||"";
+    const year=(raw.match(/\b(19|20)\d{2}\b/)||[])[0]||"";
+    const surname=norm((raw.match(/^([A-Za-zÁ-ú'’-]+)/)||[])[1]||"").replace(/[^a-z-]/g,"");
+    const title=raw.replace(doiRe,"").slice(0,180);
+    return{id:"ref-"+(i+1),n:i+1,raw,doi,year,surname,title,estado:doi?"pronto":"conferir-metadado",perna:"",prova:""};
+  });
+}
+function parseDocument(text){
+  text=text||"";
+  const m=text.match(/\n\s*(?:#{1,4}\s*)?(referências|referencias|references|bibliografia|bibliography)\s*\n/i);
+  let body=text,refsBlock="";
+  if(m){body=text.slice(0,m.index);refsBlock=text.slice(m.index+m[0].length)}
+  else if((text.match(doiRe)||[]).length&&text.length<4000){refsBlock=text;body=""}
+  const refs=parseRefs(refsBlock);const occ=[];
+  const push=(raw,pos,refIds,tipo)=>{occ.push({id:"occ-"+(occ.length+1),raw,tipo,refIds,pagina:pageAt(body,pos),secao:sectionAt(body,pos),frase:sentenceAt(body,pos)})};
+  for(const mm of body.matchAll(/\[(\d+(?:\s*[-,–]\s*\d+)*)\]/g)){
+    let ids=[];for(const part of mm[1].split(",")){const r=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);if(r){for(let k=+r[1];k<=+r[2];k++)ids.push(k)}else if(/^\d+$/.test(part.trim()))ids.push(+part.trim())}
+    push(mm[0],mm.index,ids.map(n=>refs[n-1]?.id).filter(Boolean),"numerica");
+    occ[occ.length-1].nums=ids;
+  }
+  for(const mm of body.matchAll(/\(([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?(?:\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?,\s*((?:19|20)\d{2})[a-z]?\)/g)){
+    const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
+  }
+  for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
+    if(body[mm.index-1]==="(")continue;const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
+  }
+  occ.sort((a,b)=>a.frase.length-b.frase.length); // stable-ish; ids reassigned below by appearance in frase not critical
+  const cited=new Set(occ.flatMap(o=>o.refIds));
+  const seen=new Map();const dups=[];
+  for(const r of refs){const k=r.doi||norm(r.title).slice(0,80);if(k&&seen.has(k))dups.push({a:seen.get(k),b:r.id,chave:k});else if(k)seen.set(k,r.id)}
+  return{refs,occ,orfasCorpo:occ.filter(o=>!o.refIds.length),orfasRefs:refs.filter(r=>!cited.has(r.id)),dups,
+    counts:{refs:refs.length,comDoi:refs.filter(r=>r.doi).length,occ:occ.length,citadas:cited.size,orfasCorpo:occ.filter(o=>!o.refIds.length).length,orfasRefs:refs.filter(r=>!cited.has(r.id)).length,dups:dups.length}};
+}
+function searchLocal(source,query){
+  const q=norm(query).trim();if(!q||!source)return[];
+  const paras=source.split(/\n\s*\n/);let hits=[];let offset=0;
+  paras.forEach((p,i)=>{const start=source.indexOf(p,offset);offset=start+p.length;
+    if(norm(p).includes(q))hits.push({pagina:pageAt(source,start+p.length),secao:sectionAt(source,start),paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,420)})});
+  return hits;
+}
+function triage(frase,source){
+  const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
+  const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
+  const ft=toks(frase);const paras=(source||"").split(/\n\s*\n/).filter(p=>p.trim());
+  let best=null;
+  paras.forEach((p,i)=>{const pt=new Set(toks(p));const inter=ft.filter(w=>pt.has(w));const score=ft.length?inter.length/ft.length:0;
+    if(!best||score>best.score)best={score,paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,500),pagina:pageAt(source,source.indexOf(p)+p.length),secao:sectionAt(source,source.indexOf(p)+p.length)}});
+  const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
+  const fn=nums(frase),bn=best?nums(best.trecho):[];
+  const numOk=fn.every(n=>bn.includes(n));
+  const neg=s=>/\b(não|nao|sem|nenhum|never|not|no)\b/i.test(norm(s));
+  const pop=s=>["celula","animal","rato","crianca","adolescente","adulto","idoso","paciente","estudante"].filter(w=>norm(s).includes(w));
+  const fp=pop(frase),bp=best?pop(best.trecho):[];
+  let estado,motivo;
+  if(!best||best.score<0.18){estado="não localizado";motivo="busca local não achou trecho suficiente na fonte importada"}
+  else if(fn.length&&!numOk){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
+  else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
+  else if(fp.length&&bp.length&&!fp.some(x=>bp.includes(x))){estado="não testou isso";motivo="população da frase difere da população do trecho"}
+  else if(best.score>=0.55){estado="consta forte";motivo="alta correspondência formal de termos"+(fn.length?" e números":"")}
+  else{estado="consta parcial";motivo="correspondência formal intermediária; conferir nuance"}
+  return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:best?.trecho||"",pagina:best?.pagina||"",secao:best?.secao||"",paragrafo:best?.paragrafo||""};
+}
+function parseCandidates(text){
+  text=(text||"").trim();if(!text)return[];let out=[];
+  if(/@\w+\s*\{/.test(text)){for(const m of text.matchAll(/@\w+\s*\{[^,]+,([\s\S]*?)\n\}/g)){const b=m[1];const f=k=>(b.match(new RegExp(k+"\\s*=\\s*[{\"]([^}\"]+)","i"))||[])[1]||"";
+    out.push({title:f("title"),doi:cleanDoi(f("doi")),year:f("year"),raw:m[0].slice(0,200),perna:"",prova:"",estado:"candidato"})}}
+  else if(/^TY\s+-/m.test(text)){for(const b of text.split(/\nER\s+-/)){const f=k=>(b.match(new RegExp("^"+k+"\\s+-\\s+(.+)$","m"))||[])[1]||"";
+    if(f("TI")||f("DO"))out.push({title:f("TI"),doi:cleanDoi(f("DO")),year:(f("PY").match(/\d{4}/)||[])[0]||"",raw:b.slice(0,200),perna:"",prova:"",estado:"candidato"})}}
+  else if(text.includes(",")&&/titulo|title/i.test(text.split("\n")[0])){const lines=text.split("\n");const head=lines[0].split(",").map(h=>norm(h.trim()));
+    for(const l of lines.slice(1)){if(!l.trim())continue;const c=l.split(",");const g=k=>c[head.indexOf(k)]?.trim()||"";
+      out.push({title:g("titulo")||g("title"),doi:cleanDoi(g("doi")),year:g("ano")||g("year"),perna:g("perna"),prova:g("prova"),raw:l,estado:"candidato"})}}
+  else{for(const b of text.split(/\n\s*\n/)){if(!b.trim())continue;const f=k=>(b.match(new RegExp("^"+k+"\\s*:\\s*(.+)$","im"))||[])[1]||"";
+    out.push({title:f("titulo")||f("título")||f("title")||b.split("\n")[0],doi:cleanDoi(f("doi")||((b.match(doiRe)||[])[0]||"")),year:f("ano")||(b.match(/\b(19|20)\d{2}\b/)||[])[0]||"",perna:f("perna"),prova:f("prova"),raw:b.slice(0,300),estado:"candidato"})}}
+  return out.map((c,i)=>({id:"cand-"+Date.now()+"-"+i,...c}));
+}
+const Nucleo={norm,esc,doiRe,cleanDoi,pageAt,sectionAt,parseDocument,parseRefs,searchLocal,triage,parseCandidates};
+if(typeof module!=="undefined")module.exports=Nucleo;
+if(typeof window!=="undefined")window.Nucleo=Nucleo;

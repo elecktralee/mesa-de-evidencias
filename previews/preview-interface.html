@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa de Evidências</title>
+<style>
+:root{
+  --papel:#fff8ee; --papel2:#fffdf7; --tinta:#2b2118; --muted:#75665a;
+  --lanterna:#ffd166; --rosa:#ffb3c7; --rosa-forte:#d94f70;
+  --verde:#2f7d5b; --verde-claro:#dff2e5; --azul:#315f7d; --azul-claro:#e2eef6;
+  --linha:#e4d5c3; --sombra:6px 6px 0 rgba(43,33,24,.14);
+}
+*{box-sizing:border-box}
+body{margin:0;background:
+  radial-gradient(circle at 12% 0,rgba(255,209,102,.35),transparent 30rem),
+  linear-gradient(180deg,#fff3df,var(--papel));
+  color:var(--tinta);font-family:Georgia,'Times New Roman',serif;}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.topo{position:sticky;top:0;z-index:5;background:rgba(255,248,238,.96);border-bottom:2px solid var(--tinta);padding:12px 16px}
+.marca{display:flex;align-items:center;gap:12px;max-width:1180px;margin:auto}
+.lanterna{width:42px;height:42px;display:grid;place-items:center;background:var(--lanterna);border:2px solid var(--tinta);box-shadow:4px 4px 0 var(--tinta);font-size:24px}
+h1{font-size:clamp(22px,4vw,36px);line-height:1;margin:0;letter-spacing:-.03em}
+.sub{font-family:Verdana,sans-serif;font-size:12px;color:var(--muted);margin-top:5px}
+.manual{max-width:1180px;margin:14px auto 0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-family:Verdana,sans-serif;font-size:12px}
+.manual span{background:var(--papel2);border:1.5px solid var(--tinta);padding:9px;text-align:center;box-shadow:3px 3px 0 rgba(43,33,24,.16)}
+.manual b{color:var(--rosa-forte)}
+main{max-width:1180px;margin:auto;padding:16px;display:grid;grid-template-columns:330px 1fr;gap:16px}
+.painel{background:var(--papel2);border:2px solid var(--tinta);box-shadow:var(--sombra);padding:16px}
+.painel h2{margin:0 0 12px;font-size:20px}
+.rotulo{font-family:Verdana,sans-serif;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+select,input{width:100%;padding:11px;border:1.5px solid var(--tinta);background:white;color:var(--tinta)}
+.drop{border:2px dashed var(--rosa-forte);background:#fff0f4;padding:22px 14px;text-align:center}
+.drop strong{display:block;font-size:19px;margin-bottom:6px}
+.drop small{font-family:Verdana,sans-serif;color:var(--muted);line-height:1.45}
+.btn{border:2px solid var(--tinta);background:var(--lanterna);color:var(--tinta);padding:12px 14px;font-family:Verdana,sans-serif;font-weight:700;box-shadow:4px 4px 0 var(--tinta);width:100%}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--tinta)}
+.btn.secundario{background:white}
+.acoes{display:grid;gap:10px;margin-top:14px}
+.artigo{width:100%;text-align:left;background:white;border:1.5px solid var(--linha);padding:12px;margin:0 0 9px;color:var(--tinta)}
+.artigo.ativo{border-color:var(--tinta);background:#fff7e8;box-shadow:4px 4px 0 rgba(43,33,24,.14)}
+.artigo strong{display:block;line-height:1.25}
+.artigo small{font-family:Verdana,sans-serif;color:var(--muted)}
+.estado{display:inline-block;margin-top:8px;padding:3px 7px;border:1px solid var(--tinta);font-family:Verdana,sans-serif;font-size:10px;font-weight:700}
+.ok{background:var(--verde-claro);color:var(--verde)}.espera{background:var(--azul-claro);color:var(--azul)}.alerta{background:#ffe3ea;color:#9d2445}
+.abas{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.aba{border:1.5px solid var(--tinta);background:white;padding:9px 12px;font-family:Verdana,sans-serif;font-size:12px;font-weight:700}
+.aba.ativa{background:var(--tinta);color:var(--papel)}
+.visao{display:none}.visao.ativa{display:block}
+.afirmacao{border-left:6px solid var(--lanterna);background:#fff7e8;padding:14px;margin-bottom:12px}
+.afirmacao p{margin:0;line-height:1.55}
+.trecho{background:white;border:1.5px solid var(--linha);padding:14px;line-height:1.55}
+.trecho mark{background:var(--rosa);padding:1px 3px}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;font-family:Verdana,sans-serif;font-size:11px}
+.meta span{border:1px solid var(--linha);padding:5px 7px;background:var(--papel)}
+.grade{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cartao{border:1.5px solid var(--tinta);padding:14px;background:white}
+.cartao h3{margin:0 0 8px}.cartao p{line-height:1.5;margin:0}
+.barra{height:12px;border:1.5px solid var(--tinta);background:white;margin-top:10px}.barra i{display:block;height:100%;background:repeating-linear-gradient(45deg,var(--verde) 0 8px,#55a77d 8px 16px)}
+.mapa{position:relative;min-height:330px;background:
+  linear-gradient(rgba(49,95,125,.08) 1px,transparent 1px),
+  linear-gradient(90deg,rgba(49,95,125,.08) 1px,transparent 1px),#f7fbff;
+  background-size:28px 28px;border:1.5px solid var(--linha);overflow:hidden}
+.no{position:absolute;max-width:170px;background:white;border:2px solid var(--tinta);padding:10px;font-family:Verdana,sans-serif;font-size:11px;box-shadow:4px 4px 0 rgba(43,33,24,.16)}
+.no b{display:block;font-family:Georgia,serif;font-size:15px;margin-bottom:3px}
+.n1{left:5%;top:12%}.n2{right:6%;top:10%;background:#fff0f4}.n3{left:34%;top:42%;background:#fff3cf}.n4{left:7%;bottom:9%;background:var(--verde-claro)}.n5{right:7%;bottom:10%;background:var(--azul-claro)}
+.linha-mapa{position:absolute;height:2px;background:var(--tinta);transform-origin:left;opacity:.55}
+.status{margin-top:14px;border:1.5px solid var(--tinta);background:#fff3cf;padding:12px;font-family:Verdana,sans-serif;font-size:12px;line-height:1.5}
+.rodape{max-width:1180px;margin:0 auto 24px;padding:0 16px;font-family:Verdana,sans-serif;font-size:12px;color:var(--muted);line-height:1.6}
+@media(max-width:820px){main{grid-template-columns:1fr}.manual{grid-template-columns:1fr 1fr}.grade{grid-template-columns:1fr}.mapa{min-height:420px}.no{max-width:145px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="topo">
+  <div class="marca">
+    <div class="lanterna" aria-hidden="true">🏮</div>
+    <div>
+      <h1>Mesa de Evidências</h1>
+      <div class="sub">Depois da conversão: referências, highlights e auditoria numa mesa só.</div>
+    </div>
+  </div>
+  <nav class="manual" aria-label="Manual rápido">
+    <span><b>1</b> Importe os Markdown</span>
+    <span><b>2</b> Escreva</span>
+    <span><b>3</b> Confira as fontes</span>
+    <span><b>4</b> Valide no PDF</span>
+  </nav>
+</header>
+
+<main>
+  <aside class="painel">
+    <h2>Projeto</h2>
+    <label class="rotulo" for="projeto">Texto em construção</label>
+    <select id="projeto">
+      <option>Capítulo 2 — cibercondria e autoeficácia</option>
+      <option>Artigo — revisão da literatura</option>
+      <option>Qualificação — fundamentação</option>
+    </select>
+
+    <div class="rotulo">Pasta de destino</div>
+    <select aria-label="Pasta de destino">
+      <option>Drive / Dissertação / Evidências</option>
+      <option>Computador / Documentos / Evidências</option>
+    </select>
+
+    <div class="rotulo">Artigos</div>
+    <div class="drop">
+      <strong>Importe os Markdown da Escrivaninha</strong>
+      <small>A Escrivaninha continua convertendo. Aqui entram Markdown integral, figuras, legenda e página já preparados.</small>
+    </div>
+
+    <div class="rotulo">Fila de leitura</div>
+    <button class="artigo ativo" data-artigo="Artigo A">
+      <strong>Busca de sintomas online e ansiedade em saúde</strong>
+      <small>DOI conferido · Zotero ligado · 6 figuras</small><br>
+      <span class="estado ok">Markdown importado</span>
+    </button>
+    <button class="artigo" data-artigo="Artigo B">
+      <strong>Autoeficácia e interpretação de informações de saúde</strong>
+      <small>DOI conferido · Zotero ligado · 3 figuras</small><br>
+      <span class="estado ok">Auditoria preparada</span>
+    </button>
+    <button class="artigo" data-artigo="Artigo C">
+      <strong>Revisão sobre cibercondria: achados e limites</strong>
+      <small>Referência localizada · figuras em extração</small><br>
+      <span class="estado espera">Aguardando Markdown</span>
+    </button>
+
+    <div class="acoes">
+      <button class="btn" id="importar-pasta">Importar pasta</button>
+      <input id="seletor-pasta" type="file" webkitdirectory directory multiple hidden>
+      <button class="btn" id="preparar">Preparar auditoria para minha IA</button>
+      <button class="btn secundario" id="indice">Abrir índice de referências</button>
+    </div>
+    <div class="status" id="status" role="status">Nada sai do aparelho nesta etapa. Você escolhe se leva o pacote ao Claude, Antigravity, DeepSeek ou outra IA.</div>
+  </aside>
+
+  <section class="painel">
+    <div class="abas" role="tablist" aria-label="Visões do projeto">
+      <a class="aba" href="preview-mesa-cena.html" style="color:inherit;text-decoration:none">Cena da mesa</a>
+      <button class="aba ativa" data-visao="evidencia">Evidência</button>
+      <button class="aba" data-visao="auditoria">Auditoria</button>
+      <button class="aba" data-visao="mapa">Mapa das ligações</button>
+      <button class="aba" data-visao="pastas">Pastas</button>
+      <button class="aba" data-visao="automacao">Automação</button>
+      <button class="aba" data-visao="cuidados">Cuidados</button>
+      <button class="aba" data-visao="arquivos">Arquivos</button>
+    </div>
+
+    <div class="visao ativa" id="evidencia">
+      <div class="afirmacao">
+        <div class="rotulo">Afirmação do seu texto</div>
+        <p>“A busca repetida por sintomas pode intensificar a ansiedade relacionada à saúde, sobretudo quando a pessoa encontra informações ambíguas ou ameaçadoras.”</p>
+      </div>
+      <div class="trecho">
+        <div class="rotulo">Trecho que sustenta · Artigo A</div>
+        <p>“Participantes expostos a resultados ambíguos relataram <mark>aumento da ansiedade após a busca</mark>, enquanto resultados claramente tranquilizadores não produziram o mesmo efeito.”</p>
+        <div class="meta">
+          <span>Página 7</span><span>Resultados</span><span>Parágrafo 3</span><span>Figura 2 ligada</span>
+        </div>
+      </div>
+      <div class="grade" style="margin-top:12px">
+        <article class="cartao">
+          <h3>Por que entrou</h3>
+          <p>O estudo testou diretamente busca, ambiguidade da informação e ansiedade posterior. Ele conversa com a afirmação sem precisar forçar a interpretação.</p>
+        </article>
+        <article class="cartao">
+          <h3>O que conferir no PDF</h3>
+          <p>Abrir a página 7, confirmar a medida de ansiedade e verificar se o efeito vale para a população que você está descrevendo.</p>
+        </article>
+      </div>
+    </div>
+
+    <div class="visao" id="auditoria">
+      <div class="grade">
+        <article class="cartao">
+          <h3>1. Fidelidade da citação</h3>
+          <p><span class="estado ok">Sustenta</span></p>
+          <p style="margin-top:10px">Resumo, métodos e resultados apontam na mesma direção. A frase do seu texto não amplia o achado.</p>
+          <div class="barra" aria-label="Cobertura da leitura"><i style="width:100%"></i></div>
+          <p class="sub">Leitura integral registrada.</p>
+        </article>
+        <article class="cartao">
+          <h3>2. Sustentação no conjunto</h3>
+          <p><span class="estado espera">Evidência convergente, com limite</span></p>
+          <p style="margin-top:10px">Dois estudos convergem; uma revisão pede cautela porque parte da literatura usa amostras de conveniência.</p>
+          <div class="barra" aria-label="Força no conjunto"><i style="width:72%"></i></div>
+          <p class="sub">Conclusão válida para o conjunto enviado.</p>
+        </article>
+      </div>
+      <div class="status">A IA aponta trecho, página e motivo. Quem marca como confirmado é você, depois de olhar o PDF.</div>
+    </div>
+
+    <div class="visao" id="mapa">
+      <div class="mapa" aria-label="Mapa visual das ligações entre afirmação, artigos e arquivos">
+        <div class="no n1"><b>Seu texto</b>Afirmação sobre busca e ansiedade</div>
+        <div class="no n2"><b>Artigo A</b>Sustenta · página 7</div>
+        <div class="no n3"><b>Highlight</b>Trecho + página + motivo</div>
+        <div class="no n4"><b>Artigo B</b>Qualifica pela autoeficácia</div>
+        <div class="no n5"><b>Revisão C</b>Contraponto e limites</div>
+      </div>
+      <div class="status">Esta é a vista tipo Obsidian, sem precisar migrar: ela apenas enxerga a mesma pasta de Markdown.</div>
+    </div>
+
+
+    <div class="visao" id="pastas">
+      <div class="grade">
+        <article class="cartao">
+          <h3>Trabalho pequeno</h3>
+          <p><code>trabalhos/capitulo-2/</code><br>Texto, índice, highlights e artigos do próprio trabalho. Simples quando são poucos textos.</p>
+        </article>
+        <article class="cartao">
+          <h3>Área grande</h3>
+          <p><code>biblioteca/cibercondria/</code><br><code>biblioteca/autoeficacia/</code><br><code>biblioteca/metodos/</code><br>Áreas viram prateleiras quando a coleção cresce.</p>
+        </article>
+      </div>
+      <div class="trecho" style="margin-top:12px">
+        <div class="rotulo">Regra para não duplicar Markdown</div>
+        <p>Cada artigo mora uma vez só, na biblioteca canônica. Cada trabalho guarda índice e highlights apontando para esse artigo. Na tela, você pode enxergar por área ou por trabalho sem copiar o arquivo.</p>
+        <div class="meta"><span>biblioteca/artigos/autor-ano/</span><span>trabalhos/capitulo-2/indice</span><span>trabalhos/artigo-x/highlights</span></div>
+      </div>
+      <div class="status">Markdown baixado da Escrivaninha entra primeiro em <b>entrada/</b>. A Mesa reconhece DOI ou título, confere duplicata, propõe área e só então arquiva com as figuras juntas.</div>
+    </div>
+
+    <div class="visao" id="automacao">
+      <div class="afirmacao">
+        <div class="rotulo">Agente de bastidor</div>
+        <p>Procurar artigo, baixar PDF, chamar o motor de conversão e deixar Markdown e figuras na entrada da Mesa. Sem clicar na Escrivaninha.</p>
+      </div>
+      <div class="grade">
+        <article class="cartao"><h3>Ele faz</h3><p>Busca nas fontes combinadas, confere DOI e duplicata antes de baixar, registra de onde veio e entrega a fila pronta.</p></article>
+        <article class="cartao"><h3>Ele não faz</h3><p>Não audita, não escreve e não decide que o artigo sustenta sua afirmação. Isso continua na Mesa, com a IA que você escolher.</p></article>
+      </div>
+      <div class="status">A Escrivaninha é a porta humana. O agente usa o mesmo motor por script ou comando. Um conversor só, duas portas, mesmo formato de saída.</div>
+    </div>
+
+
+    <div class="visao" id="cuidados">
+      <div class="grade">
+        <article class="cartao"><h3>Cobertura honesta</h3><p>Cada artigo mostra se foi lido integralmente, parcialmente, só pelo resumo ou se ainda está pendente.</p></article>
+        <article class="cartao"><h3>Proveniência</h3><p>Origem, DOI, versão do PDF e impressão digital do arquivo. Se o texto mudar, a Mesa percebe.</p></article>
+        <article class="cartao"><h3>Correção e retratação</h3><p>Antes de confiar, conferir se o artigo foi corrigido, retratado ou recebeu alerta editorial.</p></article>
+        <article class="cartao"><h3>Contraponto</h3><p>Para cada afirmação importante, procurar estudo que qualifica ou contradiz, não só estudo que confirma.</p></article>
+        <article class="cartao"><h3>Lint da biblioteca</h3><p>Duplicatas, links quebrados, highlights órfãos e afirmações sem fonte aparecem numa fila de revisão.</p></article>
+        <article class="cartao"><h3>Saída sem aprisionamento</h3><p>Backup e exportação em Markdown, BibTeX/RIS e ZIP. A pasta continua sua, com ou sem a Mesa.</p></article>
+      </div>
+      <div class="status">Prudência aqui é mostrar cobertura, origem, limite e contradição. Não é encher a tela de recurso.</div>
+    </div>
+
+    <div class="visao" id="arquivos">
+      <div class="grade">
+        <article class="cartao"><h3>indice_referencias.md</h3><p>Referência, DOI, chave Zotero, PDF, Markdown, figuras e estado de leitura.</p></article>
+        <article class="cartao"><h3>highlights_evidencias.md</h3><p>Afirmação, trecho literal, página, parágrafo, motivo e estado da conferência.</p></article>
+        <article class="cartao"><h3>artigos/</h3><p>Markdown integral vindo da Escrivaninha, um por artigo, com figuras e tabelas embutidas no ponto certo e também guardadas como arquivos com legenda e página.</p></article>
+        <article class="cartao"><h3>pacote-ia/</h3><p>Texto em construção, Markdown dos artigos, figuras relevantes e instrução de auditoria.</p></article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<p class="rodape">Prévia de interface para reação e corte. Os artigos e trechos acima são exemplos de tela, não evidência real da dissertação.</p>
+
+<script>
+const statusBox=document.getElementById('status');
+document.querySelectorAll('.aba').forEach(botao=>{
+  botao.addEventListener('click',()=>{
+    document.querySelectorAll('.aba').forEach(b=>b.classList.remove('ativa'));
+    document.querySelectorAll('.visao').forEach(v=>v.classList.remove('ativa'));
+    botao.classList.add('ativa');
+    document.getElementById(botao.dataset.visao).classList.add('ativa');
+    statusBox.textContent='Visão aberta: '+botao.textContent+'.';
+  });
+});
+document.querySelectorAll('.artigo').forEach(botao=>{
+  botao.addEventListener('click',()=>{
+    document.querySelectorAll('.artigo').forEach(b=>b.classList.remove('ativo'));
+    botao.classList.add('ativo');
+    statusBox.textContent=botao.dataset.artigo+' selecionado. Markdown importado, figuras e referência ficam ligados ao mesmo registro.';
+  });
+});
+const seletorPasta=document.getElementById('seletor-pasta');
+document.getElementById('importar-pasta').addEventListener('click',()=>seletorPasta.click());
+seletorPasta.addEventListener('change',()=>{
+  const arquivos=[...seletorPasta.files];
+  const contar=extensoes=>arquivos.filter(a=>extensoes.some(e=>a.name.toLowerCase().endsWith(e))).length;
+  const md=contar(['.md','.markdown']), pdf=contar(['.pdf']), imagens=contar(['.png','.jpg','.jpeg','.webp','.svg']);
+  statusBox.textContent=arquivos.length?`Pasta lida na prévia: ${arquivos.length} arquivos, ${md} Markdown, ${pdf} PDFs e ${imagens} imagens. A Mesa reconheceria DOI/título, conferiria duplicatas e proporia área ou trabalho antes de arquivar.`:'Nenhuma pasta foi escolhida.';
+});
+document.getElementById('preparar').addEventListener('click',()=>{
+  statusBox.textContent='Pacote pronto na prévia: texto em construção + Markdown integral + figuras relevantes + instrução de auditoria. Agora você escolhe qual IA recebe.';
+});
+document.getElementById('indice').addEventListener('click',()=>{
+  document.querySelector('[data-visao="arquivos"]').click();
+  statusBox.textContent='Índice de referências: DOI, Zotero, PDF, Markdown, figuras e estado de leitura num arquivo só.';
+});
+</script>
+</body>
+</html>

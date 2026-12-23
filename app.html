@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesa de Evidências — Fase 1</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff8ec;--card:#fff;--ink:#2b2118;--mut:#6b5a4a;--acc:#8a4b12;--line:#e3d3bd;--ok:#176b3a;--warn:#9a5b00;--bad:#a11}
+@media(prefers-color-scheme:dark){:root{--bg:#1d1712;--card:#2a211a;--ink:#fff3df;--mut:#cbb79e;--acc:#ffb35c;--line:#4a3a2c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;padding-bottom:84px}
+header{padding:20px 16px 8px;max-width:860px;margin:auto}h1{margin:.1em 0;font-size:1.7rem}h2{margin:.2em 0.5em}h3{margin:1em 0.3em}
+main{max-width:860px;margin:auto;padding:8px 16px 24px}section.tab{display:none}section.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+button,.btn{min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:700;cursor:pointer;text-align:left}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}@media(prefers-color-scheme:dark){button.primary{color:#241708}}
+button:active{transform:scale(.98)}label{display:block;font-weight:700;margin:12px 0 4px}
+input,textarea,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+textarea{min-height:110px}.small{color:var(--mut);font-size:.92rem}.num{font-size:1.8rem;font-weight:800;display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row button{flex:1}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;overflow-x:auto;z-index:5}
+nav button{flex:1 0 auto;border:0;border-radius:0;background:transparent;font-size:.86rem;text-align:center;min-height:64px}
+nav button.on{color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:.92rem}td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+.pill{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:.82rem;margin:2px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);padding:12px;border-radius:12px}
+a.ext{display:block;min-height:48px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;font-weight:700;background:var(--bg)}a.ext span{display:block;font-weight:400;color:var(--mut);font-size:.9rem}details{margin:8px 0}summary{cursor:pointer;font-weight:700;min-height:44px}
+</style>
+</head>
+<body>
+<header><p>🏮 Mesa de Evidências · Fase 1 real, local no navegador</p><h1>Sua mesa de trabalho com fontes</h1>
+<p class="small">Sem IA no processo mecânico. Nada sai do aparelho nesta página: sem chave, sem API embutida, sem Zotero/CAPES conectados. Estado salvo neste navegador. Base local-first; offline completo é desenho futuro documentado, não promessa da Fase 1.</p></header>
+<main>
+<section class="tab on" id="tab-cena"><h2>Cena da mesa</h2><div class="grid" id="scene"></div>
+<div class="card"><h3>Como usar</h3><ol><li>Entrada: jogue documento, bloco de referências ou DOI.</li><li>Descoberta: registre busca nas quatro pernas e importe candidatos.</li><li>Fila: aprove em lote e exporte para Zotero.</li><li>Busca/Confronto: importe Markdown da fonte e triagem sem IA.</li><li>Executores: copie pacote para a IA que você escolher.</li></ol>
+<button id="sample">Carregar exemplo sintético</button></div></section>
+
+<section class="tab" id="tab-entrada"><h2>Entrada e coleta</h2>
+<div class="card"><label>Documento inteiro, bloco de referências ou DOI em lote</label>
+<textarea id="doc" placeholder="Cole texto/Markdown, referências ou DOI um por linha"></textarea>
+<label>Arquivo.md/.txt ou PDF com texto extraível</label><input type="file" id="docfile" accept=".md,.txt,.pdf,text/plain,application/pdf">
+<p class="small" id="pdfnote">PDF: tentativa local de extrair texto simples no navegador. PDF escaneado/comprimido complexo pode falhar; aí cole texto/OCR na área de OCR. Não fingimos OCR embutido na Fase 1.</p>
+<div class="row"><button class="primary" id="collect">Coletar referências e ocorrências</button><button id="collectRefs">Só referências/DOI</button></div>
+<div id="counts"></div></div>
+<div class="card"><h3>Referências</h3><div id="refs"></div></div>
+<div class="card"><h3>Ocorrências no corpo</h3><div id="occs"></div></div>
+<div class="card"><h3>Órfãs e duplicatas</h3><div id="orphans"></div></div>
+<div class="card"><h3>OCR colado/importado</h3><p class="small">Estado Fase 1: OCR não roda embutido. Aceita texto OCR de fora, com cobertura declarada por você.</p>
+<textarea id="ocr" placeholder="Cole texto OCR aqui"></textarea><label>Cobertura</label><select id="ocrcov"><option>integral declarada</option><option>parcial</option><option>duvidosa</option></select>
+<div class="row"><button id="useocr">Usar OCR como documento</button></div></div></section>
+
+<section class="tab" id="tab-descoberta"><h2>Descoberta nas quatro pernas</h2>
+<div class="card"><label>Tema</label><input id="dtema"><label>Pergunta</label><textarea id="dperg"></textarea>
+<label>População/desenho/período</label><input id="dfiltros" placeholder="ex.: 18–25, transversal, 2015–2026">
+<div class="row"><button class="primary" id="prompt">Gerar prompt padronizado</button><button id="copyprompt">Copiar prompt</button></div>
+<textarea id="promptout" placeholder="Prompt para CAPES/Scopus AI/LeapSpace/Elicit/ResearchRabbit/Connected Papers"></textarea>
+<p class="small">CAPES/Scopus etc. são descoberta, nunca fonte final.</p></div>
+<div class="card"><h3>Pontes externas — abrir em nova aba</h3><p class="small">Link direto oficial, sem login automatizado nem cookie. Você entra, busca com o prompt padronizado, exporta e importa aqui. Ponte externa não é fonte final.</p><div class="grid">
+<a class="ext" target="_blank" rel="noopener" href="https://www.periodicos.capes.gov.br/">Portal CAPES<span>acesso institucional/CAFe; buscar Scopus, LeapSpace, Embase</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://www.scopus.com/">Scopus<span>Elsevier; via CAPES quando aplicável</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://www.elsevier.com/leapspace">LeapSpace<span>Elsevier; acesso via CAPES a confirmar no seu login</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://elicit.com/">Elicit<span>tabela de extração inicial</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://www.researchrabbit.ai/">ResearchRabbit<span>rede de citações por sementes</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://www.connectedpapers.com/">Connected Papers<span>mapa pontual prior/derivative</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://consensus.app/">Consensus<span>direção geral, com desconto</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://scispace.com/">SciSpace<span>extração assistida, conferir página</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://search.crossref.org/">Crossref<span>DOI e metadado</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://openalex.org/">OpenAlex<span>citações e rede aberta</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://pubmed.ncbi.nlm.nih.gov/">PubMed<span>biomédico</span></a>
+<a class="ext" target="_blank" rel="noopener" href="https://www.scielo.org/">SciELO<span>Brasil/América Latina</span></a>
+</div></div>
+<div class="card"><h3>Importar candidatos</h3><p class="small">CSV com cabeçalho, BibTeX, RIS ou bloco com linhas título:/doi:/ano:/perna:/prova:. Perna: mais-citados, seminal, fator-impacto, mais-novos, contraponto.</p>
+<textarea id="importcand"></textarea><input type="file" id="candfile" accept=".csv,.bib,.ris,.txt,.md">
+<div class="row"><button class="primary" id="importbtn">Importar candidatos</button></div><div id="cands"></div></div></section>
+
+<section class="tab" id="tab-fila"><h2>Fila Zotero exportável</h2>
+<div class="card"><p class="small">Zotero não está conectado. Esta fila exporta CSV/BibTeX para importar/aprovar lá. Pronto = DOI ou título+ano, sem duplicata.</p>
+<div class="row"><button class="primary" id="approve">Aprovar prontos em lote</button><button id="expCsv">Exportar CSV</button><button id="expBib">Exportar BibTeX</button></div>
+<div id="queue"></div><p><a class="ext" target="_blank" rel="noopener" href="https://www.zotero.org/">Zotero — ponte externa<span>abrir em nova aba; importar CSV/BibTeX exportado daqui</span></a></p></div></section>
+
+<section class="tab" id="tab-busca"><h2>Busca local e confronto</h2>
+<div class="card"><label>Markdown integral da fonte</label><textarea id="source" placeholder="Cole MD com marcadores como <!-- página 7 --> ou [página 7]"></textarea>
+<input type="file" id="sourcefile" accept=".md,.txt" multiple>
+<label>Buscar frase/palavra/número</label><input id="query"><div class="row"><button class="primary" id="search">Buscar local (0 token)</button></div><div id="hits"></div></div>
+<div class="card"><h3>Confronto de ocorrência</h3><label>Ocorrência</label><select id="occsel"></select>
+<div class="row"><button class="primary" id="triage">Triagem sem IA</button></div><div id="triageout"></div></div></section>
+
+<section class="tab" id="tab-executores"><h2>Executores tipo T3, fora do T3</h2>
+<div class="card"><div class="grid" id="execs"></div><label>Pacote para IA escolhida</label><textarea id="packet"></textarea>
+<div class="row"><button class="primary" id="makepacket">Montar pacote</button><button id="copypacket">Copiar pacote</button><button id="downpacket">Baixar.md</button></div>
+<div class="grid"><a class="ext" target="_blank" rel="noopener" href="https://opencode.ai/">OpenCode — ponte externa<span>executor DeepSeek proposto</span></a><a class="ext" target="_blank" rel="noopener" href="https://openrouter.ai/models">OpenRouter — ponte externa<span>modelos; conferir teto e privacidade</span></a></div><p class="small">Sem chave/API embutida. Você cola no OpenCode/DeepSeek, OpenRouter, Claude ou Antigravity. Retorno não vira decisão sem você.</p></div>
+<div class="card"><h3>Estado e exportação</h3><div class="row"><button id="expJson">Exportar JSON</button><button id="expMd">Exportar relatório MD</button><button id="clear">Limpar estado local</button></div>
+<label>Importar JSON</label><input type="file" id="impJson" accept=".json,application/json"><div id="msg"></div></div></section>
+</main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const norm=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const doiRe=/10\.\d{4,9}\/[^\s"'<>\])}]+/gi;
+function cleanDoi(d){return d.replace(/[.,;]+$/,"").toLowerCase()}
+function pageAt(text,pos){let page=1;const before=text.slice(0,pos);const marks=[...before.matchAll(/(?:<!--\s*p[aá]gina\s+(\d+)\s*-->|\[\s*p[aá]gina\s+(\d+)\s*\]|---\s*page\s+(\d+)|^\s*p[aá]gina\s+(\d+)\s*$)/gim)];if(marks.length){const m=marks[marks.length-1];page=+(m[1]||m[2]||m[3]||m[4])}else page=1+(before.match(/\f/g)||[]).length;return page}
+function sectionAt(text,pos){const before=text.slice(0,pos).split(/\n/);for(let i=before.length-1;i>=0;i--){const l=before[i].trim();const m=l.match(/^#{1,4}\s+(.+)/)||l.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú ]{2,40})$/);if(m)return m[1].trim()}return "sem seção detectada"}
+function sentenceAt(text,pos){let a=Math.max(text.lastIndexOf(".",pos-1),text.lastIndexOf("\n",pos-1))+1;let b=text.indexOf(".",pos);if(b<0)b=Math.min(text.length,pos+240);return text.slice(a,b+1).trim().replace(/\s+/g," ")}
+function parseRefs(block){
+  block=(block||"").trim();if(!block)return[];
+  const lines=block.split(/\n/);let items=[];let cur="";
+  const numbered=lines.some(l=>/^\s*(?:\[\d+\]|\d+[.)])\s+/.test(l));
+  for(const l of lines){
+    if(numbered&&/^\s*(?:\[\d+\]|\d+[.)])\s+/.test(l)){if(cur.trim())items.push(cur.trim());cur=l.replace(/^\s*(?:\[\d+\]|\d+[.)])\s+/,"")}
+    else if(!numbered&&!l.trim()){if(cur.trim())items.push(cur.trim());cur=""}
+    else cur+=(cur?" ":"")+l.trim();
+  }
+  if(cur.trim())items.push(cur.trim());
+  // DOI solto em lote: cada DOI vira item se bloco é só DOIs
+  if(items.length===1&&(block.match(doiRe)||[]).length>1&&block.replace(doiRe,"").replace(/[\s,;]/g,"").length<20)items=[...block.matchAll(doiRe)].map(m=>m[0]);
+  return items.map((raw,i)=>{
+    const doi=(raw.match(doiRe)||[]).map(cleanDoi)[0]||"";
+    const year=(raw.match(/\b(19|20)\d{2}\b/)||[])[0]||"";
+    const surname=norm((raw.match(/^([A-Za-zÁ-ú'’-]+)/)||[])[1]||"").replace(/[^a-z-]/g,"");
+    const title=raw.replace(doiRe,"").slice(0,180);
+    return{id:"ref-"+(i+1),n:i+1,raw,doi,year,surname,title,estado:doi?"pronto":"conferir-metadado",perna:"",prova:""};
+  });
+}
+function parseDocument(text){
+  text=text||"";
+  const m=text.match(/\n\s*(?:#{1,4}\s*)?(referências|referencias|references|bibliografia|bibliography)\s*\n/i);
+  let body=text,refsBlock="";
+  if(m){body=text.slice(0,m.index);refsBlock=text.slice(m.index+m[0].length)}
+  else if((text.match(doiRe)||[]).length&&text.length<4000){refsBlock=text;body=""}
+  const refs=parseRefs(refsBlock);const occ=[];
+  const push=(raw,pos,refIds,tipo)=>{occ.push({id:"occ-"+(occ.length+1),raw,tipo,refIds,pagina:pageAt(body,pos),secao:sectionAt(body,pos),frase:sentenceAt(body,pos)})};
+  for(const mm of body.matchAll(/\[(\d+(?:\s*[-,–]\s*\d+)*)\]/g)){
+    let ids=[];for(const part of mm[1].split(",")){const r=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);if(r){for(let k=+r[1];k<=+r[2];k++)ids.push(k)}else if(/^\d+$/.test(part.trim()))ids.push(+part.trim())}
+    push(mm[0],mm.index,ids.map(n=>refs[n-1]?.id).filter(Boolean),"numerica");
+    occ[occ.length-1].nums=ids;
+  }
+  for(const mm of body.matchAll(/\(([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?(?:\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?,\s*((?:19|20)\d{2})[a-z]?\)/g)){
+    const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
+  }
+  for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
+    if(body[mm.index-1]==="(")continue;const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
+  }
+  occ.sort((a,b)=>a.frase.length-b.frase.length); // stable-ish; ids reassigned below by appearance in frase not critical
+  const cited=new Set(occ.flatMap(o=>o.refIds));
+  const seen=new Map();const dups=[];
+  for(const r of refs){const k=r.doi||norm(r.title).slice(0,80);if(k&&seen.has(k))dups.push({a:seen.get(k),b:r.id,chave:k});else if(k)seen.set(k,r.id)}
+  return{refs,occ,orfasCorpo:occ.filter(o=>!o.refIds.length),orfasRefs:refs.filter(r=>!cited.has(r.id)),dups,
+    counts:{refs:refs.length,comDoi:refs.filter(r=>r.doi).length,occ:occ.length,citadas:cited.size,orfasCorpo:occ.filter(o=>!o.refIds.length).length,orfasRefs:refs.filter(r=>!cited.has(r.id)).length,dups:dups.length}};
+}
+function searchLocal(source,query){
+  const q=norm(query).trim();if(!q||!source)return[];
+  const paras=source.split(/\n\s*\n/);let hits=[];let offset=0;
+  paras.forEach((p,i)=>{const start=source.indexOf(p,offset);offset=start+p.length;
+    if(norm(p).includes(q))hits.push({pagina:pageAt(source,start+p.length),secao:sectionAt(source,start),paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,420)})});
+  return hits;
+}
+function triage(frase,source){
+  const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
+  const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
+  const ft=toks(frase);const paras=(source||"").split(/\n\s*\n/).filter(p=>p.trim());
+  let best=null;
+  paras.forEach((p,i)=>{const pt=new Set(toks(p));const inter=ft.filter(w=>pt.has(w));const score=ft.length?inter.length/ft.length:0;
+    if(!best||score>best.score)best={score,paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,500),pagina:pageAt(source,source.indexOf(p)+p.length),secao:sectionAt(source,source.indexOf(p)+p.length)}});
+  const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
+  const fn=nums(frase),bn=best?nums(best.trecho):[];
+  const numOk=fn.every(n=>bn.includes(n));
+  const neg=s=>/\b(não|nao|sem|nenhum|never|not|no)\b/i.test(norm(s));
+  const pop=s=>["celula","animal","rato","crianca","adolescente","adulto","idoso","paciente","estudante"].filter(w=>norm(s).includes(w));
+  const fp=pop(frase),bp=best?pop(best.trecho):[];
+  let estado,motivo;
+  if(!best||best.score<0.18){estado="não localizado";motivo="busca local não achou trecho suficiente na fonte importada"}
+  else if(fn.length&&!numOk){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
+  else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
+  else if(fp.length&&bp.length&&!fp.some(x=>bp.includes(x))){estado="não testou isso";motivo="população da frase difere da população do trecho"}
+  else if(best.score>=0.55){estado="consta forte";motivo="alta correspondência formal de termos"+(fn.length?" e números":"")}
+  else{estado="consta parcial";motivo="correspondência formal intermediária; conferir nuance"}
+  return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:best?.trecho||"",pagina:best?.pagina||"",secao:best?.secao||"",paragrafo:best?.paragrafo||""};
+}
+function parseCandidates(text){
+  text=(text||"").trim();if(!text)return[];let out=[];
+  if(/@\w+\s*\{/.test(text)){for(const m of text.matchAll(/@\w+\s*\{[^,]+,([\s\S]*?)\n\}/g)){const b=m[1];const f=k=>(b.match(new RegExp(k+"\\s*=\\s*[{\"]([^}\"]+)","i"))||[])[1]||"";
+    out.push({title:f("title"),doi:cleanDoi(f("doi")),year:f("year"),raw:m[0].slice(0,200),perna:"",prova:"",estado:"candidato"})}}
+  else if(/^TY\s+-/m.test(text)){for(const b of text.split(/\nER\s+-/)){const f=k=>(b.match(new RegExp("^"+k+"\\s+-\\s+(.+)$","m"))||[])[1]||"";
+    if(f("TI")||f("DO"))out.push({title:f("TI"),doi:cleanDoi(f("DO")),year:(f("PY").match(/\d{4}/)||[])[0]||"",raw:b.slice(0,200),perna:"",prova:"",estado:"candidato"})}}
+  else if(text.includes(",")&&/titulo|title/i.test(text.split("\n")[0])){const lines=text.split("\n");const head=lines[0].split(",").map(h=>norm(h.trim()));
+    for(const l of lines.slice(1)){if(!l.trim())continue;const c=l.split(",");const g=k=>c[head.indexOf(k)]?.trim()||"";
+      out.push({title:g("titulo")||g("title"),doi:cleanDoi(g("doi")),year:g("ano")||g("year"),perna:g("perna"),prova:g("prova"),raw:l,estado:"candidato"})}}
+  else{for(const b of text.split(/\n\s*\n/)){if(!b.trim())continue;const f=k=>(b.match(new RegExp("^"+k+"\\s*:\\s*(.+)$","im"))||[])[1]||"";
+    out.push({title:f("titulo")||f("título")||f("title")||b.split("\n")[0],doi:cleanDoi(f("doi")||((b.match(doiRe)||[])[0]||"")),year:f("ano")||(b.match(/\b(19|20)\d{2}\b/)||[])[0]||"",perna:f("perna"),prova:f("prova"),raw:b.slice(0,300),estado:"candidato"})}}
+  return out.map((c,i)=>({id:"cand-"+Date.now()+"-"+i,...c}));
+}
+if(typeof module!=="undefined")module.exports={parseDocument,parseRefs,searchLocal,triage,parseCandidates};
+
+let S={doc:"",refs:[],occ:[],counts:null,orfasCorpo:[],orfasRefs:[],dups:[],cands:[],source:"",exec:"opencode-deepseek",triage:null};
+try{Object.assign(S,JSON.parse(localStorage.getItem("mesa-fase1-v1")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("mesa-fase1-v1",JSON.stringify(S))}catch(e){}};
+const tabs=[["cena","Cena"],["entrada","Entrada"],["descoberta","Descoberta"],["fila","Fila"],["busca","Busca"],["executores","Executores"]];
+$("nav").innerHTML=tabs.map(([id,l])=>`<button data-tab="${id}">${l}</button>`).join("");
+function show(id){document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("on",s.id==="tab-"+id));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab===id));window.scrollTo(0,0)}
+$("nav").onclick=e=>{if(e.target.dataset.tab)show(e.target.dataset.tab)};
+function download(name,text,type="text/plain"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function render(){
+  const c=S.counts||{refs:0,comDoi:0,occ:0,citadas:0,orfasCorpo:0,orfasRefs:0,dups:0};
+  $("scene").innerHTML=[["Artigos/refs",c.refs,"entrada"],["Com DOI",c.comDoi,"entrada"],["Ocorrências",c.occ,"entrada"],["Órfãs",c.orfasCorpo+c.orfasRefs,"entrada"],["Candidatos",S.cands.length,"descoberta"],["Na fila",S.refs.length+S.cands.length,"fila"],["Fonte MD",S.source?"1":"0","busca"],["Executor",S.exec,"executores"]]
+   .map(([l,n,t])=>`<button data-go="${t}"><span class="num">${esc(n)}</span>${l}</button>`).join("");
+  $("scene").onclick=e=>{const b=e.target.closest("[data-go]");if(b)show(b.dataset.go)};
+  $("counts").innerHTML=S.counts?`<p><span class="pill">${c.refs} referências</span><span class="pill">${c.comDoi} com DOI</span><span class="pill">${c.occ} ocorrências</span><span class="pill">${c.citadas} citadas</span><span class="pill">${c.orfasCorpo} órfãs no corpo</span><span class="pill">${c.orfasRefs} refs sem citação</span><span class="pill">${c.dups} duplicatas</span></p>`:"";
+  $("refs").innerHTML=S.refs.length?`<table><tr><th>#</th><th>Referência</th><th>DOI/ano</th><th>Estado</th></tr>${S.refs.map(r=>`<tr><td>${r.n}</td><td>${esc(r.raw.slice(0,220))}</td><td>${esc(r.doi||"sem DOI")}<br>${esc(r.year)}</td><td>${esc(r.estado)}</td></tr>`).join("")}</table>`:"<p class='small'>Nenhuma ainda.</p>";
+  $("occs").innerHTML=S.occ.length?S.occ.map(o=>`<details><summary>${esc(o.raw)} · p. ${o.pagina} · ${esc(o.secao)} · ${o.refIds.length?"ligada":"<span class='bad'>órfã</span>"}</summary><p>${esc(o.frase)}</p></details>`).join(""):"<p class='small'>Nenhuma ainda.</p>";
+  $("orphans").innerHTML=`<p>Corpo sem referência: <b>${S.orfasCorpo.length}</b> · Referências sem citação: <b>${S.orfasRefs.length}</b> · Duplicatas: <b>${S.dups.length}</b></p>`+
+    S.orfasRefs.map(r=>`<p class="warn">Ref sem citação: ${esc(r.raw.slice(0,160))}</p>`).join("")+S.dups.map(d=>`<p class="warn">Duplicata ${esc(d.a)} × ${esc(d.b)} (${esc(d.chave)})</p>`).join("");
+  $("occsel").innerHTML=S.occ.map((o,i)=>`<option value="${i}">${esc(o.raw)} — ${esc(o.frase.slice(0,90))}</option>`).join("");
+  const queue=[...S.refs.map(r=>({...r,origem:"documento"})),...S.cands.map(x=>({id:x.id,n:"—",raw:x.title,doi:x.doi,year:x.year,estado:x.estado,perna:x.perna,prova:x.prova,origem:"descoberta"}))];
+  $("queue").innerHTML=queue.length?`<table><tr><th>Item</th><th>DOI/ano</th><th>Perna/prova</th><th>Estado</th></tr>${queue.map(q=>`<tr><td>${esc(String(q.raw).slice(0,180))}<br><span class="small">${esc(q.origem)}</span></td><td>${esc(q.doi||"sem DOI")}<br>${esc(q.year||"")}</td><td>${esc(q.perna||"—")}<br><span class="small">${esc(q.prova||"sem prova registrada")}</span></td><td>${esc(q.estado)}</td></tr>`).join("")}</table>`:"<p class='small'>Fila vazia.</p>";
+  $("cands").innerHTML=S.cands.length?S.cands.map(x=>`<p><b>${esc(x.title)}</b> <span class="pill">${esc(x.perna||"sem perna")}</span> <span class="pill">${esc(x.doi||"sem DOI")}</span><br><span class="small">Prova: ${esc(x.prova||"não registrada — não aceitar sem prova por perna")}</span></p>`).join(""):"";
+  if($("doc").value!==S.doc)$("doc").value=S.doc||"";if($("source").value!==S.source)$("source").value=S.source||"";
+  save();
+}
+function collect(refsOnly){
+  S.doc=$("doc").value;
+  if(refsOnly){S.refs=parseRefs(S.doc);S.occ=[];S.orfasCorpo=[];S.orfasRefs=S.refs;S.dups=[];
+    S.counts={refs:S.refs.length,comDoi:S.refs.filter(r=>r.doi).length,occ:0,citadas:0,orfasCorpo:0,orfasRefs:S.refs.length,dups:0}}
+  else Object.assign(S,parseDocument(S.doc));
+  render();
+}
+$("collect").onclick=()=>collect(false);$("collectRefs").onclick=()=>collect(true);
+$("useocr").onclick=()=>{$("doc").value=$("ocr").value;collect(false);$("msg").textContent="OCR usado com cobertura: "+$("ocrcov").value};
+async function readFile(f){return await f.text()}
+async function pdfText(f){
+  const buf=new Uint8Array(await f.arrayBuffer());const raw=new TextDecoder("latin1").decode(buf);let out=[];
+  const streams=[...raw.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)];
+  for(const s of streams){let txt=s[1];
+    try{const bytes=Uint8Array.from(txt,c=>c.charCodeAt(0)&255);
+      const ds=new DecompressionStream("deflate-raw");const dec=await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();txt=dec}catch(e){}
+    for(const m of txt.matchAll(/\((?:\\.|[^()\\])*)\)\s*Tj/g))out.push(m[0].slice(1,m[0].lastIndexOf(")")).replace(/\\([()\\])/g,"$1"));
+    for(const m of txt.matchAll(/\[((?:\([^)]*\)|[^\]])*)\]\s*TJ/g))out.push([...m[1].matchAll(/\(([^)]*)\)/g)].map(x=>x[1]).join(""));
+  }
+  return out.join("\n");
+}
+$("docfile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  if(f.name.toLowerCase().endsWith(".pdf")){const t=await pdfText(f);
+    if(t.trim().length>80){$("doc").value=t;$("pdfnote").textContent="Texto extraído localmente do PDF ("+t.length+" caracteres). Confira página/seção; pode vir aproximado."}
+    else $("pdfnote").textContent="Não consegui extrair texto suficiente deste PDF no navegador. Cole texto/OCR ou converta na Escrivaninha e importe o Markdown."}
+  else $("doc").value=await readFile(f)};
+$("sourcefile").onchange=async e=>{let parts=[];for(const f of e.target.files)parts.push("<!-- fonte: "+f.name+" -->\n"+await readFile(f));
+  $("source").value=parts.join("\n\n");S.source=$("source").value;render()};
+$("candfile").onchange=async e=>{if(e.target.files[0])$("importcand").value=await readFile(e.target.files[0])};
+$("prompt").onclick=()=>{const tema=$("dtema").value,perg=$("dperg").value,filt=$("dfiltros").value;
+  $("promptout").value=`Busque literatura sobre: ${tema}\nPergunta: ${perg}\nFiltros: ${filt}\nDevolva candidatos separados nas quatro pernas, nesta ordem: 1 mais citados, 2 seminais, 3 fator de impacto como peso, 4 mais novos. Inclua contraponto atravessando as pernas. Para cada candidato devolva em bloco estruturado:\ntitulo: \nautores: \nano: \ndoi: \nperiodico: \ntipo_estudo: \npopulacao: \nmetodo: \nachado: \nlimitacao: \nperna: mais-citados|seminal|fator-impacto|mais-novos|contraponto\nprova: (citação contada com fonte/data, origem seminal, FI com valor/ano/fonte/data, ou recência justificada)\nlink: \nNão invente DOI. Sem DOI conferível, marque doi: nao-localizado. Relevância só ordena dentro da perna.`};
+$("copyprompt").onclick=()=>navigator.clipboard?.writeText($("promptout").value);
+$("importbtn").onclick=()=>{S.cands.push(...parseCandidates($("importcand").value));render()};
+$("approve").onclick=()=>{let n=0;for(const r of S.refs)if(r.doi||(r.title&&r.year)){r.estado="aprovado-fila-zotero";n++}
+  for(const x of S.cands)if((x.doi||(x.title&&x.year))&&x.perna&&x.prova){x.estado="aprovado-fila-zotero";n++}
+  render();$("msg").textContent=n+" aprovados na fila exportável. Candidato sem perna/prova ficou segurando."};
+function queueItems(){return[...S.refs,...S.cands.map(x=>({raw:x.title,doi:x.doi,year:x.year,estado:x.estado,perna:x.perna,prova:x.prova}))]}
+$("expCsv").onclick=()=>download("mesa-fila-zotero.csv","titulo_ou_referencia,doi,ano,perna,prova,estado\n"+queueItems().map(q=>[q.raw,q.doi,q.year,q.perna||"",q.prova||"",q.estado].map(v=>'"'+String(v||"").replace(/"/g,'""')+'"').join(",")).join("\n"),"text/csv");
+$("expBib").onclick=()=>download("mesa-fila-zotero.bib",queueItems().map((q,i)=>`@misc{mesa${i+1},\n  title = {${String(q.raw||"").replace(/[{}]/g,"").slice(0,200)}},\n  year = {${q.year||""}},\n  doi = {${q.doi||""}}\n}`).join("\n\n"));
+$("search").onclick=()=>{S.source=$("source").value;const hits=searchLocal(S.source,$("query").value);
+  $("hits").innerHTML=hits.length?`<p class="ok"><b>Consta</b> em ${hits.length} trecho(s).</p>`+hits.map(h=>`<div class="card">p. ${h.pagina} · ${esc(h.secao)} · parágrafo ${h.paragrafo}<p>${esc(h.trecho)}</p></div>`).join("")
+  :`<p class="warn"><b>Não consta</b> na fonte importada para esta busca. Isso não prova ausência no artigo inteiro se a conversão falhou.</p>`;save()};
+$("triage").onclick=()=>{S.source=$("source").value;const o=S.occ[+$("occsel").value];
+  if(!o){$("triageout").innerHTML="<p class='warn'>Colete um documento primeiro.</p>";return}
+  S.triage=triage(o.frase,S.source);const t=S.triage;
+  $("triageout").innerHTML=`<div class="card"><b>${esc(t.estado)}</b> · correspondência ${t.score}<p>${esc(t.motivo)}</p><p class="small">Frase: ${esc(o.frase)}</p><p>Trecho p. ${t.pagina} · ${esc(t.secao)} · parágrafo ${t.paragrafo}</p><pre>${esc(t.trecho)}</pre></div>`;save()};
+const execs=[["opencode-deepseek","OpenCode · DeepSeek","fila difícil proposta"],["openrouter-free","OpenRouter gratuito","segunda opinião, teto/privacidade"],["claude","Claude","caso central/revisão"],["antigravity","Antigravity/Gemini","criação/interface"],["local","Modelo local","praia/privacidade"]];
+$("execs").innerHTML=execs.map(([id,l,d])=>`<button data-exec="${id}"><b>${l}</b><br><span class="small">${d}</span></button>`).join("");
+$("execs").onclick=e=>{const b=e.target.closest("[data-exec]");if(b){S.exec=b.dataset.exec;render()}};
+$("makepacket").onclick=()=>{const o=S.occ[+$("occsel").value];const t=S.triage;
+  $("packet").value=`# Pacote Mesa de Evidências\nExecutor escolhido: ${S.exec}\n\n## Regra\nJulgar só sobre trechos localizados. Sem trecho e página, responder não localizado. Não inventar referência, DOI ou apoio.\n\n## Frase do documento\n${o?o.frase:"(sem ocorrência selecionada)"}\nCitação: ${o?o.raw:""} · página ${o?o.pagina:""} · seção ${o?o.secao:""}\n\n## Triagem sem IA\n${t?`${t.estado} — ${t.motivo}\nTrecho candidato p. ${t.pagina}: ${t.trecho}`:"(rode a triagem na aba Busca)"}\n\n## Pedido\n1. Fidelidade: sustenta, sustenta parcialmente, contradiz, não localizado ou não testou isso, com trecho literal, página e motivo.\n2. Sustentação no conjunto: forte, mista, isolada, preliminar ou extrapolação, com motivo.\n3. Contraponto ou limitação relevante, se houver no material.\n`};
+$("copypacket").onclick=()=>navigator.clipboard?.writeText($("packet").value);
+$("downpacket").onclick=()=>download("mesa-pacote-ia.md",$("packet").value);
+$("expJson").onclick=()=>download("mesa-estado.json",JSON.stringify(S,null,2),"application/json");
+$("expMd").onclick=()=>download("mesa-relatorio.md",`# Mesa de Evidências — relatório Fase 1\n\nContagens: ${JSON.stringify(S.counts)}\n\n## Referências\n${S.refs.map(r=>`- [${r.n}] ${r.raw} (${r.doi||"sem DOI"})`).join("\n")}\n\n## Ocorrências\n${S.occ.map(o=>`- ${o.raw} p.${o.pagina} ${o.secao}: ${o.frase}`).join("\n")}\n\n## Candidatos\n${S.cands.map(x=>`- ${x.title} (${x.doi||"sem DOI"}) perna=${x.perna||"?"} prova=${x.prova||"não registrada"}`).join("\n")}\n`);
+$("impJson").onchange=async e=>{if(e.target.files[0]){Object.assign(S,JSON.parse(await readFile(e.target.files[0])));render()}};
+$("clear").onclick=()=>{localStorage.removeItem("mesa-fase1-v1");location.reload()};
+$("sample").onclick=()=>{$("doc").value=`# Exemplo sintético\n\nA autoeficácia aumentou após a intervenção [1]. Silva (2020) relatou 250 participantes. Um estudo em células foi citado como se fosse pessoas [2]. Citação órfã aparece aqui [9].\n\n## Referências\n\n1. Silva, A. (2020). Autoeficácia em estudantes. Revista Exemplo. https://doi.org/10.1000/exemplo.1\n2. Souza, B. (2021). Células e colágeno. Revista Exemplo. https://doi.org/10.1000/exemplo.2\n3. Lima, C. (2019). Referência sem citação no corpo. Editora Exemplo.`;
+  $("source").value=`# Artigo exemplo\n\n## Métodos\n\n<!-- página 4 -->\nParticiparam 250 estudantes adultos no estudo transversal.\n\n## Resultados\n\n<!-- página 7 -->\nA autoeficácia aumentou após a intervenção nos estudantes.`;
+  S.source=$("source").value;collect(false);show("entrada")};
+render();show("cena");
+</script>
+</body>
+</html>
