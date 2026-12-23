@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador de citações — Mesa de Evidências</title>
+<style>
+:root{color-scheme:light;--bg:#fff;--surf:#eff2f7;--ink:#14202b;--soft:#55616f;--line:#d7dde6;--act:#1f7a4d;--actink:#fff;--link:#1f7a4d;--bad:#a3262a;--focus:#1f7a4d;--s1:4px;--s2:8px;--s3:16px;--s4:24px;--r:16px}
+:root[data-tema=escuro]{color-scheme:dark;--bg:#151d28;--surf:#222d3f;--ink:#e6edf5;--soft:#9fb0c3;--line:#34435a;--act:#0e6aef;--link:#60a5fa;--bad:#ff8a8d;--focus:#60a5fa}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/24px system-ui,-apple-system,"Segoe UI",sans-serif;padding:var(--s3) var(--s3) 96px}
+main{max-width:1100px;margin:auto}
+h1{font-size:20px;margin:0 0 var(--s2)}h2{font-size:18px;margin:var(--s4) 0 var(--s2)}
+p{margin:0 0 var(--s2)}.soft{color:var(--soft)}.small{font-size:14px;line-height:20px}a{color:var(--link)}
+button,input,select{font:inherit;color:inherit}
+button{min-height:48px;padding:var(--s2) var(--s3);border-radius:999px;border:0;background:var(--surf);cursor:pointer;font-weight:600}
+button.primary{background:var(--act);color:var(--actink)}button:disabled{opacity:.5;cursor:not-allowed}
+:focus{outline:none}:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+label{display:block;font-weight:600;margin:var(--s3) 0 var(--s1)}
+input[type=text],input[type=number],select{width:100%;padding:12px var(--s3);border:0;border-radius:12px;background:var(--surf)}
+.g{display:grid;gap:var(--s3);grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.row{display:flex;gap:var(--s2);flex-wrap:wrap;margin:var(--s3) 0}
+.fontes label{display:inline-flex;gap:var(--s2);align-items:center;font-weight:400;margin:0 var(--s3) var(--s2) 0}
+.resumo{display:flex;gap:var(--s4);flex-wrap:wrap;margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.resumo b{display:block;font-size:24px;line-height:32px}
+.tab{width:100%;border-collapse:collapse;font-size:14px;line-height:20px}.tab th,.tab td{border-bottom:1px solid var(--line);padding:var(--s2);text-align:left;vertical-align:top}
+.tab th button{min-height:32px;padding:0 var(--s2);background:transparent;font-size:14px}
+.msg{padding:var(--s2) var(--s3);background:var(--surf);border-radius:12px}
+.cand{display:block;font-weight:400;padding:var(--s2) var(--s3);border-radius:12px;background:var(--surf);margin:var(--s1) 0}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Buscador de citações</h1>
+<p class="soft">Busca em bancos abertos, junta os resultados e calcula índices, no estilo do Publish or Perish. Roda no navegador; nada é enviado a servidor próprio. <a href="mesa.html">Voltar à Mesa</a></p>
+<p class="msg small">Limites: não consulta Google Acadêmico, Scopus nem Web of Science (exigem login ou bloqueiam consulta automática). As contagens vêm de OpenAlex, Crossref, Semantic Scholar e Europe PMC e costumam diferir das do Google Acadêmico.</p>
+<form id="f" onsubmit="return false">
+<div class="g">
+<div><label for="autor">Autor (opcional)</label><input type="text" id="autor" placeholder="Ex.: José Aparecido da Silva"></div>
+<div><label for="termos">Título ou palavras-chave</label><input type="text" id="termos" placeholder="Ex.: cyberchondria"></div>
+<div><label for="rev">Revista (opcional)</label><input type="text" id="rev"></div>
+<div><label for="a0">Ano de</label><input type="number" id="a0" min="1800" max="2100"></div>
+<div><label for="a1">Ano até</label><input type="number" id="a1" min="1800" max="2100"></div>
+<div><label for="mx">Máximo por banco</label><select id="mx"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></div>
+</div>
+<div class="fontes"><label style="margin-top:var(--s3)">Bancos</label>
+<label><input type="checkbox" data-f="openalex" checked> OpenAlex</label>
+<label><input type="checkbox" data-f="crossref" checked> Crossref</label>
+<label><input type="checkbox" data-f="semantic" checked> Semantic Scholar</label>
+<label><input type="checkbox" data-f="europepmc" checked> Europe PMC</label></div>
+<div class="row"><button class="primary" id="go">Buscar</button></div>
+</form>
+<div id="cands"></div>
+<p class="msg" id="prog" role="status" hidden></p>
+<div id="out"></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const anoAtual=new Date().getFullYear();
+const ULT={},MIN={"api.crossref.org":250,"api.semanticscholar.org":1100};
+async function vez(u){let h="";try{h=new URL(u).host}catch(e){}const m=MIN[h]??150,t=Math.max(Date.now(),ULT[h]||0);ULT[h]=t+m;const w=t-Date.now();if(w>0)await new Promise(r=>setTimeout(r,w))}
+async function json(u){let e=1500;for(let k=0;k<3;k++){await vez(u);const x=await fetch(u);if(x.ok)return x.json();if((x.status===429||x.status>=500)&&k<2){await new Promise(r=>setTimeout(r,e));e*=2;continue}throw new Error("http "+x.status)}}
+const norm=s=>(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+let R=[],ordem={k:"cit",d:-1},autorOA="",sel=new Set();
+const lerQ=()=>({autor:$("autor").value.trim(),termos:$("termos").value.trim(),rev:$("rev").value.trim(),a0:+$("a0").value||0,a1:+$("a1").value||0,mx:+$("mx").value});
+// ---- fontes
+async function srcOpenAlex(q){
+ let f=[];if(autorOA)f.push("author.id:"+autorOA);if(q.a0)f.push("from_publication_date:"+q.a0+"-01-01");if(q.a1)f.push("to_publication_date:"+q.a1+"-12-31");
+ if(q.rev)f.push("primary_location.source.display_name.search:"+q.rev.replace(/,/g," "));
+ const u="https://api.openalex.org/works?per-page="+Math.min(q.mx,200)+"&sort=cited_by_count:desc"+(q.termos?"&search="+encodeURIComponent(q.termos):"")+(f.length?"&filter="+f.join(","):"");
+ return ((await json(u)).results||[]).map(w=>({titulo:w.title||"",autores:(w.authorships||[]).map(a=>a.author?.display_name).filter(Boolean),ano:w.publication_year||"",revista:w.primary_location?.source?.display_name||"",doi:(w.doi||"").replace(/^https?:\/\/doi\.org\//,"").toLowerCase(),cit:{OpenAlex:w.cited_by_count||0}}))}
+async function srcCrossref(q){
+ const p=["rows="+Math.min(q.mx,100),"sort=is-referenced-by-count","order=desc"];if(q.termos)p.push("query.bibliographic="+encodeURIComponent(q.termos));if(q.autor)p.push("query.author="+encodeURIComponent(q.autor));if(q.rev)p.push("query.container-title="+encodeURIComponent(q.rev));
+ const fl=[];if(q.a0)fl.push("from-pub-date:"+q.a0);if(q.a1)fl.push("until-pub-date:"+q.a1);if(fl.length)p.push("filter="+fl.join(","));
+ return (((await json("https://api.crossref.org/works?"+p.join("&"))).message||{}).items||[]).map(i=>({titulo:(i.title||[""])[0],autores:(i.author||[]).map(a=>[a.given,a.family].filter(Boolean).join(" ")),ano:(i.issued?.["date-parts"]||[[""]])[0][0]||"",revista:(i["container-title"]||[""])[0],doi:(i.DOI||"").toLowerCase(),cit:{Crossref:i["is-referenced-by-count"]||0}}))}
+async function srcSemantic(q){
+ if(!q.termos)return[];const y=q.a0||q.a1?"&year="+(q.a0||"")+"-"+(q.a1||""):"";
+ return ((await json("https://api.semanticscholar.org/graph/v1/paper/search?limit="+Math.min(q.mx,100)+"&fields=title,year,venue,externalIds,authors,citationCount&query="+encodeURIComponent(q.termos+(q.autor?" "+q.autor:""))+y)).data||[]).map(i=>({titulo:i.title||"",autores:(i.authors||[]).map(a=>a.name),ano:i.year||"",revista:i.venue||"",doi:(i.externalIds?.DOI||"").toLowerCase(),cit:{"Semantic Scholar":i.citationCount||0}}))}
+async function srcEuropePmc(q){
+ const t=[];if(q.termos)t.push("("+q.termos+")");if(q.autor)t.push('AUTH:"'+q.autor+'"');if(q.rev)t.push('JOURNAL:"'+q.rev+'"');if(q.a0||q.a1)t.push("PUB_YEAR:["+(q.a0||1800)+" TO "+(q.a1||anoAtual+1)+"]");
+ if(!t.length)return[];
+ return (((await json("https://www.ebi.ac.uk/europepmc/webservices/rest/search?format=json&resultType=lite&sort=CITED%20desc&pageSize="+Math.min(q.mx,100)+"&query="+encodeURIComponent(t.join(" AND ")))).resultList||{}).result||[]).map(i=>({titulo:(i.title||"").replace(/\.$/,""),autores:(i.authorString||"").replace(/\.$/,"").split(", ").filter(Boolean),ano:+i.pubYear||"",revista:i.journalTitle||"",doi:(i.doi||"").toLowerCase(),cit:{"Europe PMC":i.citedByCount||0}}))}
+const FONTES={openalex:["OpenAlex",srcOpenAlex],crossref:["Crossref",srcCrossref],semantic:["Semantic Scholar",srcSemantic],europepmc:["Europe PMC",srcEuropePmc]};
+// ---- autor no OpenAlex
+async function achaAutor(nome){
+ const a=((await json("https://api.openalex.org/authors?per-page=6&search="+encodeURIComponent(nome))).results||[]);
+ if(!a.length){autorOA="";return true}
+ $("cands").innerHTML=`<h2>Quem é o autor no OpenAlex?</h2><p class="soft small">Escolha para evitar misturar homônimos. Se nenhum for, use "Não filtrar por autor no OpenAlex".</p>`+a.map((x,i)=>`<label class="cand"><input type="radio" name="au" value="${esc((x.id||"").split("/").pop())}" ${i===0?"checked":""}> ${esc(x.display_name)} · ${esc((x.last_known_institutions||[])[0]?.display_name||x.last_known_institution?.display_name||"sem instituição")} · ${x.works_count} trabalhos · ${x.cited_by_count} citações</label>`).join("")+`<label class="cand"><input type="radio" name="au" value=""> Não filtrar por autor no OpenAlex</label><div class="row"><button class="primary" id="ok-au">Usar este autor e buscar</button></div>`;
+ return new Promise(res=>{$("ok-au").onclick=()=>{autorOA=document.querySelector('input[name=au]:checked').value;$("cands").innerHTML="";res(true)}})}
+// ---- execução
+async function buscar(){
+ const q=lerQ();if(!q.autor&&!q.termos&&!q.rev){alert("Preencha autor, título/palavras ou revista.");return}
+ const fs=[...document.querySelectorAll("[data-f]:checked")].map(c=>c.dataset.f);if(!fs.length){alert("Escolha ao menos um banco.");return}
+ $("go").disabled=true;R=[];sel=new Set();$("out").innerHTML="";autorOA="";
+ const pg=$("prog");pg.hidden=false;
+ try{
+  if(q.autor&&fs.includes("openalex")){pg.textContent="Procurando o autor no OpenAlex…";try{await achaAutor(q.autor)}catch(e){autorOA=""}}
+  const mapa=new Map(),falhas=[];let i=0;
+  for(const k of fs){i++;const[n,fn]=FONTES[k];pg.textContent=`Consultando ${i} de ${fs.length}: ${n}…`;
+   try{const lista=await fn(q);lista.forEach(r=>{if(!r.titulo)return;const ch=r.doi||norm(r.titulo).slice(0,80)+"|"+r.ano;const x=mapa.get(ch);if(x){Object.assign(x.cit,r.cit);if(!x.doi&&r.doi)x.doi=r.doi;if(!x.autores.length)x.autores=r.autores;if(!x.revista)x.revista=r.revista}else mapa.set(ch,r)});if(!lista.length)falhas.push(n+": nada encontrado")}
+   catch(e){falhas.push(n+": não respondeu ("+String(e.message||e).slice(0,40)+")")}}
+  R=[...mapa.values()];R.forEach((r,j)=>{r.id=j;sel.add(j)});
+  pg.textContent=`${R.length} trabalho(s) reunidos.`+(falhas.length?" "+falhas.join("; ")+".":"");
+  render();
+ }finally{$("go").disabled=false}}
+// ---- métricas
+const maxCit=r=>Math.max(0,...Object.values(r.cit));
+function metricas(L){const c=L.map(maxCit).sort((a,b)=>b-a);let h=0;c.forEach((v,i)=>{if(v>=i+1)h=i+1});let g=0,s=0;c.forEach((v,i)=>{s+=v;if(s>=(i+1)*(i+1))g=i+1});
+ const tot=c.reduce((a,b)=>a+b,0),anos=L.map(r=>+r.ano).filter(Boolean),a0=anos.length?Math.min(...anos):anoAtual,yrs=anoAtual-a0+1;
+ return{n:L.length,tot,h,g,cpp:L.length?tot/L.length:0,cpa:tot/Math.max(1,yrs),yrs,a0}}
+function ordenar(){const {k,d}=ordem;const v=r=>k==="cit"?maxCit(r):k==="ano"?(+r.ano||0):k==="cpa"?maxCit(r)/Math.max(1,anoAtual-(+r.ano||anoAtual)+1):(r[k]||"").toString().toLowerCase();
+ R.sort((a,b)=>{const x=v(a),y=v(b);return (x>y?1:x<y?-1:0)*d})}
+function render(){
+ if(!R.length){$("out").innerHTML='<p class="msg">Nada encontrado. Tente outros termos ou mais bancos.</p>';return}
+ ordenar();const L=R.filter(r=>sel.has(r.id)),m=metricas(L);
+ const fontes=[...new Set(R.flatMap(r=>Object.keys(r.cit)))];
+ const th=(k,t)=>`<th><button data-o="${k}" aria-label="Ordenar por ${t}">${t}${ordem.k===k?(ordem.d<0?" ↓":" ↑"):""}</button></th>`;
+ $("out").innerHTML=`<h2>Resultados</h2>
+ <div class="resumo"><div><b>${m.n}</b>trabalhos selecionados</div><div><b>${m.tot}</b>citações</div><div><b>${m.h}</b>índice h</div><div><b>${m.g}</b>índice g</div><div><b>${m.cpp.toFixed(1)}</b>citações por trabalho</div><div><b>${m.cpa.toFixed(1)}</b>citações por ano (${m.a0} a ${anoAtual})</div></div>
+ <p class="soft small">Os índices usam o maior valor entre os bancos para cada trabalho e só os trabalhos marcados. Para uma busca por autor, desmarque homônimos antes de ler os índices.</p>
+ <div class="row"><button id="todos">Marcar todos</button><button id="nenhum">Desmarcar todos</button><button id="csv">Exportar CSV</button><button id="ris">Exportar RIS</button><button id="bib">Exportar BibTeX</button></div>
+ <div class="wrap"><table class="tab"><thead><tr><th>Incluir</th>${th("autores","Autores")}${th("titulo","Título")}${th("ano","Ano")}${th("revista","Revista")}${th("cit","Citações (maior)")}${th("cpa","Por ano")}${fontes.map(f=>`<th>${esc(f)}</th>`).join("")}<th>DOI</th></tr></thead><tbody>${R.map(r=>`<tr><td><input type="checkbox" data-i="${r.id}" ${sel.has(r.id)?"checked":""} aria-label="Incluir ${esc(r.titulo.slice(0,40))}"></td><td>${esc(r.autores.slice(0,3).join(", "))}${r.autores.length>3?" et al.":""}</td><td>${esc(r.titulo)}</td><td>${esc(r.ano)}</td><td>${esc(r.revista)}</td><td>${maxCit(r)}</td><td>${(maxCit(r)/Math.max(1,anoAtual-(+r.ano||anoAtual)+1)).toFixed(1)}</td>${fontes.map(f=>`<td>${r.cit[f]??"–"}</td>`).join("")}<td>${r.doi?`<a href="https://doi.org/${esc(r.doi)}" target="_blank" rel="noopener">${esc(r.doi)}</a>`:""}</td></tr>`).join("")}</tbody></table></div>`;
+ $("out").querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{const k=b.dataset.o;ordem=ordem.k===k?{k,d:-ordem.d}:{k,d:k==="cit"||k==="ano"||k==="cpa"?-1:1};render()});
+ $("out").querySelectorAll("[data-i]").forEach(c=>c.onchange=()=>{c.checked?sel.add(+c.dataset.i):sel.delete(+c.dataset.i);render()});
+ $("todos").onclick=()=>{R.forEach(r=>sel.add(r.id));render()};$("nenhum").onclick=()=>{sel.clear();render()};
+ $("csv").onclick=()=>baixar("buscador.csv","text/csv",csv());$("ris").onclick=()=>baixar("buscador.ris","application/x-research-info-systems",ris());$("bib").onclick=()=>baixar("buscador.bib","text/plain",bib());
+}
+const marcados=()=>R.filter(r=>sel.has(r.id));
+function csv(){const q=s=>'"'+String(s??"").replace(/"/g,'""')+'"';const fs=[...new Set(R.flatMap(r=>Object.keys(r.cit)))];
+ return "\ufeff"+[["Autores","Título","Ano","Revista","DOI","Citações (maior)",...fs].map(q).join(",")].concat(marcados().map(r=>[r.autores.join("; "),r.titulo,r.ano,r.revista,r.doi,maxCit(r),...fs.map(f=>r.cit[f]??"")].map(q).join(","))).join("\r\n")}
+function ris(){return marcados().map(r=>["TY  - JOUR",...r.autores.map(a=>"AU  - "+a),"TI  - "+r.titulo,"PY  - "+r.ano,"JO  - "+r.revista,r.doi?"DO  - "+r.doi:"","ER  - "].filter(Boolean).join("\r\n")).join("\r\n")}
+function bib(){return marcados().map((r,i)=>{const k=(norm((r.autores[0]||"anon").split(" ").pop())||"anon").replace(/ /g,"")+r.ano+i;return `@article{${k},\n  author = {${r.autores.join(" and ")}},\n  title = {${r.titulo}},\n  year = {${r.ano}},\n  journal = {${r.revista}}${r.doi?`,\n  doi = {${r.doi}}`:""}\n}`}).join("\n\n")}
+function baixar(n,t,c){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([c],{type:t+";charset=utf-8"}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$("go").onclick=buscar;
+</script>
+</body>
+</html>
