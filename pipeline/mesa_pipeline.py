@@ -46,7 +46,7 @@ def pdf_pages(pdf):
     for p in range(1, pages + 1):
         txt = subprocess.check_output(["pdftotext", "-layout", "-f", str(p), "-l", str(p), str(pdf), "-"], text=True, errors="replace")
         lines = [clean_line(x) for x in txt.splitlines()]
-        lines = [x for x in lines if x and "https://doi.org/10.3390/xxxxx" not in x and not re.match(r"^Encyclopedia 2026", x)]
+        lines = [x for x in lines if x and "https://doi.org/10.3390/xxxxx" not in x]
         out.append(lines)
     return pages, out
 

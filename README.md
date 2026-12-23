@@ -12,11 +12,10 @@ Quanto menos IA no processo, mais economia de token para quando houver IA no pro
 
 Busca, inventário, deduplicação, lint, localização e contagens são determinísticos e locais. Antes de qualquer IA, a Mesa faz busca local tipo Aquitador e devolve onde consta, onde não consta e onde consta diferente, com artigo, página, seção, parágrafo e trecho. IA só entra no julgamento que exige leitura e interpretação, sobre trechos já localizados.
 
-## Pipeline real (caso enciclopédia)
+## Pipeline
 
 - `pipeline/mesa_pipeline.py` — pipeline determinístico sem IA generativa: coleta referências/ocorrências/órfãs, valida DOI (Crossref/OpenAlex, cache local), procura e baixa só PDF open access (OpenAlex/Europe PMC/Unpaywall opcional), converte localmente em Markdown com marcador de página e confronta ocorrências por triagem formal.
 - `pipeline/README.md` e `pipeline/schema.md` — uso e schema das saídas.
-- `pipeline/relatorio-enciclopedia-agregado.md` — contagens do caso real: 68 referências, 53 DOI válidos, 19 OA localizados, 14 convertidos, 167 ocorrências, 25 confrontadas. PDFs e Markdown integrais ficam locais, fora do repo público.
 
 ## Fase 1 real
 
@@ -46,7 +45,6 @@ Ainda não feito: extração de figuras, tabelas e fórmulas (cobertura por form
 - `docs/plano-real-completo.md` — plano para sair do protótipo, com adendos de referências coletivas, processo inicial sem IA e integração triagem sem IA × julgamento com IA (adendo 27).
 - `docs/executores-t3-fora-do-t3.md` — desenho de executores tipo T3 fora do T3: OpenCode/DeepSeek na fila difícil, OpenRouter opcional.
 - `provas/referencias-coletivas/` — prova isolada de entrada coletiva de referências, sem IA, rede ou token.
-- `provas/teste-enciclopedia/` — teste determinístico em PDF real de prova: referências, DOI, ocorrências de citação e órfãs, sem subir o PDF original.
 - `clones/` — equivalentes próprios testados: busca local, manutenção wiki, animação própria, catálogo MCP, fichas e `clones/visuais-more/` (hover/toque, fundo canvas, gráficos acessíveis, navbar, CTA e landing próprios).
 - `previews/` — prévias HTML da cena, da interface e da fila do Zotero.
 

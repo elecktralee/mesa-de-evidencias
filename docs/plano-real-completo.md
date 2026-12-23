@@ -702,7 +702,7 @@ quebrada sai marcada para revisão dela, sem metadado inventado.
 
 ## 27. Adendo de 21/12: integração entre triagem sem IA e julgamento com IA
 
-Perguntas da Érica depois do teste no PDF da enciclopédia: como seria com IA,
+Perguntas da Érica sobre integração: como seria com IA,
 se sem IA dá para se aproximar desse julgamento, quão mais dá para aproximar,
 como integrar as duas camadas e se é assim que funciona no NotebookLM.
 Este adendo registra o desenho proposto na conversa; aprovação dela ainda

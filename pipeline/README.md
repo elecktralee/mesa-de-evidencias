@@ -41,12 +41,11 @@ for integrada; sem isso, cobertura parcial é declarada, nunca fingida.
 - `referencias.csv`, `ocorrencias.csv`, `validacao_oa.csv`, `confronto.csv`
 - `contagens.json`, `relatorio.md`
 - `fontes_pdf/`, `fontes_md/`, `cache_api/` — locais, podem conter texto
-  protegido; repo público recebe só código, schema e relatório agregado.
+  protegido; repo público recebe só código e schema.
 
 ## Schema
 
-Ver `schema.md`. Relatório agregado do caso enciclopédia:
-`relatorio-enciclopedia-agregado.md`.
+Ver `schema.md`.
 
 ## Formatos e cobertura (`formatos.py`)
 
