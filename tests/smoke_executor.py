@@ -32,8 +32,10 @@ with sync_playwright() as p:
     if not pg.is_visible("text=Registros parecidos que a Mesa achou"): pg.click("summary:has-text('1.')")
     t = pg.inner_text("main")
     assert "o DOI informado na referência aponta para este registro" in t, t
-    assert "Who is afraid of Christmas" in t and "Crossref, pelo DOI informado" in t and "Bases e IAs de busca" in t, t
-    pg.click("text=Este é o trabalho (aceitar) >> nth=1")
+    assert "Crossref, pelo DOI informado" in t and "Bases e IAs de busca" in t and "Buscar na própria revista" in t, t
+    pg.click("text=Não é este, ver o próximo")
+    assert "Registro 2 de" in pg.inner_text("main") and "Who is afraid of Christmas" in pg.inner_text("main")
+    pg.click("text=Este é o trabalho (aceitar)")
     assert "Precisam de você (0)" in pg.inner_text("main")
     # executor
     pg.evaluate("()=>{S.refs[0].keep=true;S.refs[0].campo={citacoes:1,ult5:1,revista:null,citantes:[]};ir(2)}")
