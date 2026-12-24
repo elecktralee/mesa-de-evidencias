@@ -108,7 +108,7 @@ Manter simples e auditável:
 - Testes automatizados de busca, importação, lint, exportação e correspondência.
 - Sem biblioteca externa pesada sem auditoria de licença, tamanho e necessidade.
 
-O protótipo atual serve como mapa visual e de fluxo. A versão real reaproveita desenho e decisões, mas troca dado de exemplo por importação, persistência e prova com arquivos reais descartáveis primeiro.
+O protótipo atual serve como mapa visual e de fluxo. A versão real reaproveita desenho e decisões, mas troca dado de exemplo por importaç��o, persistência e prova com arquivos reais descartáveis primeiro.
 
 ## 5. Arquivos canônicos
 
@@ -440,7 +440,7 @@ Antes de sair, ela monta pacote fechado:
 - artigos aprovados e Markdown integral;
 - figuras e tabelas;
 - índice e highlights;
-- texto em construção;
+- texto em construç��o;
 - fila Zotero e tarefas;
 - decisões e log;
 - busca local indexada;
@@ -604,7 +604,7 @@ Aceite: cada cartão e nó do mapa volta para trecho, página e decisão; lacuna
 
 | Risco | Mitigação |
 |---|---|
-| Conversão embaralha tabela/fórmula | recorte original, CSV/Markdown, alerta e conferência lado a lado |
+| Conversão embaralha tabela/f��rmula | recorte original, CSV/Markdown, alerta e conferência lado a lado |
 | IA inventa trecho ou página | busca prévia, conferência literal do retorno, recusa de evidência inválida |
 | Celular limita pasta/armazenamento | ZIP, seleção múltipla, pacote offline, aviso de tamanho |
 | Sincronização sobrescreve decisão | hash, conflito visível, decisão protegida, log |
@@ -751,3 +751,148 @@ propõe auditoria determinística primeiro (referência, ocorrência, órfã,
 confronto formal), IA chamada só na fila difícil, livro-razão de afirmações,
 Zotero, decisão dela registrada e exportação portátil. Ausência de um recurso
 na página de ajuda não prova que ele não exista no produto.
+
+
+## 28. Adendo de 23/12: módulo Perfil bibliométrico
+
+Érica aprovou em 23/12/2026 adicionar ao plano da Mesa um módulo **Perfil
+bibliométrico**, inspirado na função do Publish or Perish. A Mesa recria a
+função com código, texto e interface próprios, sem copiar código, interface,
+assets ou textos do Publish or Perish. Este adendo registra desenho aprovado;
+ele não declara o módulo implementado.
+
+### 28.1 Para que serve
+
+O módulo prova, com fonte e data, a parte bibliométrica da descoberta e do
+core por artigo. Ele responde quanto um trabalho foi citado, em que ritmo,
+por quem, em quais periódicos e anos, e quais trabalhos posteriores citam,
+corrigem, replicam ou contestam esse trabalho. Número bibliométrico ajuda a
+ordenar e a procurar; ele não prova qualidade, fidelidade de citação nem
+sustentação de afirmação. Quem sustenta é o trecho localizado na fonte, com
+página, seção e decisão da Érica.
+
+### 28.2 Consulta salva e reproduzível
+
+Cada consulta fica salva como objeto próprio da Mesa, ligada ao trabalho,
+tema ou artigo que a motivou. Tipos de consulta: tema, autor, periódico e
+artigo. A ficha da consulta guarda:
+
+- texto exato da consulta e filtros usados;
+- tipo de consulta e objeto ligado;
+- fonte consultada, data e hora da consulta e janela temporal;
+- limite de resultados, ordenação pedida e total devolvido pela fonte;
+- arquivo bruto ou resposta normalizada guardada quando a fonte permitir;
+- estado da coleta: completa, parcial, bloqueada, importada ou aguardando
+  conferência;
+- quem aprovou incluir candidatos na biblioteca ou na fila do Zotero.
+
+Repetir a consulta cria nova coleta datada, sem apagar a anterior. Diferença
+entre coletas aparece como mudança de contagem, entrada nova, saída,
+duplicata resolvida ou metadado corrigido.
+
+### 28.3 Fontes do núcleo e importações
+
+Fontes do núcleo, por API ou metadado estruturado: OpenAlex, Crossref,
+Semantic Scholar e PubMed. Cada resultado guarda a fonte de cada campo,
+porque contagem de citações, ano, periódico e autores podem divergir entre
+bases.
+
+Scopus e Web of Science entram por importação de exportação feita pela Érica
+no acesso dela, em CSV, BibTeX, RIS ou formato equivalente que a Mesa saiba
+ler. A Mesa não automatiza login nessas bases nem guarda senha, cookie ou
+sessão. Importação guarda arquivo de origem, data, base, consulta declarada
+e contagem de linhas lidas, aceitas, duplicadas e rejeitadas.
+
+Google Scholar fica fora do núcleo. Contagem dele mistura duplicata, versão,
+documento sem revisão e registro difícil de reproduzir; se um dia entrar,
+entra como fonte secundária nomeada, nunca como contagem canônica escondida.
+
+### 28.4 Deduplicação de variantes
+
+Antes de qualquer métrica, resultados passam por deduplicação determinística:
+
+1. DOI normalizado igual junta registros, preservando divergências de campo.
+2. Sem DOI, título normalizado, ano e primeiro autor formam chave candidata.
+3. Preprint, versão aceita e versão publicada ficam ligados como versões do
+   mesmo trabalho, sem somar citações duas vezes sem declarar a regra.
+4. Título parecido com ano, autor ou periódico divergente vai para revisão
+   dela, com os dois registros lado a lado.
+5. Registro sem DOI continua visível com estado próprio; ausência de DOI não
+   vira ausência de existência.
+
+A tela de duplicatas mostra o que será juntado, o que fica separado e qual
+campo vence em cada divergência. Nada é apagado em silêncio: variante juntada
+continua rastreável na ficha do trabalho canônico.
+
+### 28.5 Métricas e distribuições
+
+Para cada trabalho, autor, periódico ou conjunto da consulta, o módulo pode
+mostrar:
+
+- citações totais por fonte, com data da coleta;
+- citações por ano e idade do trabalho;
+- velocidade recente de citação, com janela declarada;
+- distribuição dos trabalhos citantes por ano, autor e periódico;
+- distribuição dos trabalhos do conjunto por ano, autor e periódico;
+- trabalhos que citam o artigo, o chamado cited-by, com ligação para a ficha
+  de cada citante;
+- autocitação quando a fonte permitir identificar, marcada como dado, sem
+  punição automática;
+- correção, retratação, réplica e comentário ligados ao trabalho quando a
+  fonte trouxer esse vínculo.
+
+h-index e índices parecidos podem aparecer só como dado bibliométrico
+secundário de autor ou conjunto, sempre com fonte, data e tamanho do
+conjunto. h-index não é prova de qualidade, não entra como critério de
+aceitação de artigo e não substitui leitura do texto. A regra continua ler o
+texto, não a reputação do autor.
+
+Não há ranking único misturando citação, impacto, idade, relevância e
+qualidade numa nota só. Cada número aparece com nome, fonte, data, janela e
+denominador quando houver. Ordenar por uma coluna é escolha visível dela,
+não veredito da Mesa.
+
+### 28.6 Ligação com as quatro pernas e o contraponto
+
+O módulo alimenta as quatro pernas da descoberta sem trocar a ordem nem a
+prova de cada uma:
+
+1. **Mais citados:** contagem total e por ano, com fonte, data e janela.
+   Artigo antigo com muitas citações e artigo recente com velocidade alta
+   aparecem como sinais diferentes.
+2. **Seminais:** idade, persistência e velocidade de citação entram como
+   sinal de procura. Seminal confirmado exige prova escrita de origem de
+   conceito, método, medida ou virada; bibliometria sozinha não confirma.
+3. **Fator de impacto como peso:** valor, ano, fonte e data ficam em campo
+   próprio do periódico, separados das citações do artigo. Impacto pesa como
+   desempate e alerta; não resgata método fraco nem barra seminal, literatura
+   brasileira ou latino-americana.
+4. **Mais novos:** recência, relevância para a pergunta e velocidade inicial,
+   sem punir trabalho novo por ainda ter pouca citação acumulada.
+
+Contraponto atravessa as quatro pernas pelo cited-by: trabalhos citantes são
+filtrados e lidos em busca de crítica, réplica, correção, retratação,
+resultado contrário e resposta posterior. Filtro por palavra no título ou
+resumo só monta fila; contraponto confirmado exige trecho localizado e
+decisão dela.
+
+### 28.7 Exportação e Zotero
+
+Resultado conferido exporta em CSV para planilha, BibTeX e RIS para Zotero e
+outros gerenciadores, e Markdown ou JSON para o pacote da Mesa. Exportação
+guarda consulta, fonte, data, janela, regra de deduplicação e estado de cada
+item. Candidato só entra na coleção final do Zotero pela fila de aprovação em
+lote dela; exportar não é aprovar.
+
+### 28.8 Aceite do módulo
+
+O módulo só conta como pronto quando, numa consulta real dela:
+
+1. consulta salva repete com nova coleta datada e diferença visível;
+2. contagens por fonte batem com o total lido, aceito, duplicado e rejeitado;
+3. variante duplicada junta sem apagar rastreabilidade;
+4. mais citados, seminal, impacto, mais novos e contraponto aparecem
+   separados, cada um com sua prova;
+5. cited-by abre a ficha do trabalho citante;
+6. CSV, BibTeX e RIS importam sem perder DOI, ano, autores e periódico;
+7. Érica confere no celular, com toque real, e aprova ou pede correção.

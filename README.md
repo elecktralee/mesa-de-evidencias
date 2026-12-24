@@ -42,7 +42,7 @@ Ainda não feito: extração de figuras, tabelas e fórmulas (cobertura por form
 
 - `docs/especificacao-uma-pagina.md` — especificação da Mesa.
 - `docs/mesa-para-albert.md` — mensagem corrigida de apresentação.
-- `docs/plano-real-completo.md` — plano para sair do protótipo, com adendos de referências coletivas, processo inicial sem IA e integração triagem sem IA × julgamento com IA (adendo 27).
+- `docs/plano-real-completo.md` — plano para sair do protótipo, com adendos de referências coletivas, processo inicial sem IA, integração triagem sem IA × julgamento com IA (adendo 27) e módulo Perfil bibliométrico (adendo 28).
 - `docs/executores-t3-fora-do-t3.md` — desenho de executores tipo T3 fora do T3: OpenCode/DeepSeek na fila difícil, OpenRouter opcional.
 - `provas/referencias-coletivas/` — prova isolada de entrada coletiva de referências, sem IA, rede ou token.
 - `clones/` — equivalentes próprios testados: busca local, manutenção wiki, animação própria, catálogo MCP, fichas e `clones/visuais-more/` (hover/toque, fundo canvas, gráficos acessíveis, navbar, CTA e landing próprios).
