@@ -182,9 +182,13 @@ function termometro(o){
  if(!refs.length)add(-2,"A citação não tem referência correspondente na lista");
  refs.forEach(r=>{const e=r.verif?.estado;
   if(verOk(r))add(1,`Referência ${r.n} confirmada em fonte externa`);
+  else if(achTipo(r,TIPOS_ACH[6]).length)add(1,`Referência ${r.n} confirmada por você em ${achTipo(r,TIPOS_ACH[6])[0].base}`);
   else if(e==="divergente")add(-3,`Referência ${r.n}: o DOI leva a outro trabalho`);
   else add(0,`Referência ${r.n} ainda sem confirmação externa`);
-  if(r.campo?.retratado)add(-4,`Referência ${r.n} consta como retratada no OpenAlex`)});
+  if(r.campo?.retratado)add(-4,`Referência ${r.n} consta como retratada no OpenAlex`);
+  if(achTipo(r,TIPOS_ACH[5]).length)add(-4,`Referência ${r.n}: você registrou retratação ou correção em ${achTipo(r,TIPOS_ACH[5])[0].base}`);
+  if(achTipo(r,TIPOS_ACH[2]).length)add(-1,`Referência ${r.n}: contraponto registrado por você em ${achTipo(r,TIPOS_ACH[2])[0].base}`);
+  if(achSust(r)==="vários grupos")add(1,`Referência ${r.n}: sustentação por vários grupos, achado seu`);else if(achSust(r)==="isolado")add(-1,`Referência ${r.n}: achado isolado, registrado por você`)});
  const T={"consta forte":[3,"A fonte traz trecho com termos e números que batem com a frase"],"consta parcial":[1,"A fonte traz trecho parcialmente parecido; confira a nuance"],"consta diferente":[-2,"O trecho mais próximo difere na frase (número ou negação)"],"não testou isso":[-2,"A população do trecho difere da população da frase"],"não localizado":[-1,"Não achei trecho que sustente a frase no texto anexado"]};
  if(o.tri&&T[o.tri.estado])add(...T[o.tri.estado]);else add(0,refs.some(r=>MD[r.id])?"Triagem local ainda não rodou":"Sem texto da fonte para comparar");
  const sinais=[];
@@ -260,7 +264,7 @@ const COR_MARCA={seminal:"#2f7fd8",novo:"#e8693a",cit:"#1faa7a",fi:"#16346b"};co
 function chipsMarcas(r,base){return marcas(r,base).map(([k,t])=>`<span class="est" style="border-color:${COR_MARCA[k]};color:${COR_MARCA[k]}">● ${esc(t)}</span>`).join(" ")}
 function acaoBuscar(r,t){return `<button data-act="dados-um" data-id="${r.id}">${esc(t||"Buscar agora")}</button>`}
 function linksCitantes(r){const g=r.verif?.reg||{},q=encodeURIComponent(g.titulo||tituloDe(r.raw)),d=g.doi||r.doi;return `<a href="https://scholar.google.com/scholar?q=${q}" target="_blank" rel="noopener">Google Acadêmico (citado por)</a> · <a href="https://www.semanticscholar.org/search?q=${q}" target="_blank" rel="noopener">Semantic Scholar</a>${d?` · <a href="https://openalex.org/works?filter=cites:${encodeURIComponent("doi:"+d)}" target="_blank" rel="noopener">OpenAlex</a>`:""}`}
-function criterios(r,base){const g=r.verif?.reg||{},c=r.campo;const idade=g.ano?anoAtual-g.ano:null;const C=[];
+function criterios(r,base){r={...r,sust:r.sust||achSust(r)};const g=r.verif?.reg||{},c=campoEf(r);const idade=g.ano?anoAtual-g.ano:null;const C=[];
  const rec=g.ano&&+g.ano>=anoAtual-4;
  C.push({k:"janela",nome:"Janela de 5 anos",peso:true,ok:g.ano?!!rec:null,txt:g.ano?(rec?`Publicado em ${g.ano}, dentro da janela (${anoAtual-4} a ${anoAtual}).`:`Publicado em ${g.ano}, fora da janela.`):"Sem ano verificado.",de:"Mesa, ano verificado"});
  let sem,semTxt;
@@ -638,7 +642,7 @@ function e3(){
  if(!m.length)return `<h2>Cadastro</h2><p class="soft">Esta etapa lista as referências que você mantém no Núcleo (etapa 3). Nenhuma foi mantida ainda.</p>${vazioMantidas()}`;
  return `<h2>Cadastro na biblioteca</h2><p class="soft">Guarda o que passou pelo Núcleo. Os dados vêm do registro verificado, quando existe. A pasta canônica guarda cada artigo uma vez; Zotero, Drive e Obsidian têm o mesmo peso.</p>
  <div class="resumo"><div><b>${m.length}</b>para cadastrar</div><div><b>${m.filter(r=>r.cad).length}</b>já exportadas</div></div>
- <div class="row"><button class="primary" data-act="exp-csv">Baixar CSV para o Zotero</button><button data-act="exp-bib">Baixar BibTeX</button><button data-act="exp-md">Baixar lista em Markdown (Obsidian ou Drive)</button></div>
+ <div class="row"><button class="primary" data-act="exp-csv">Baixar CSV para o Zotero</button><button data-act="exp-bib">Baixar BibTeX</button><button data-act="exp-ris">Baixar RIS</button><button data-act="exp-md">Baixar lista em Markdown (Obsidian ou Drive)</button></div>
  <div id="aviso" class="msg" role="status"></div>
  ${lista(m.map(r=>{const c=refCsv(r);return `${esc(c.autor)} (${esc(c.ano)}). ${esc(c.titulo)} ${r.cad?'<span class="est ok">exportada</span>':""}`}),"—")}`;
 }
@@ -664,8 +668,18 @@ function painelBases(r){const g=r.verif?.reg||{};const t=g.titulo||tituloDe(r.ra
  return `<details class="modulo"><summary>Bases e IAs de busca (conferência por você)</summary>${achadosHtml(r)}<datalist id="bases-lista">${BASES_INFO.map(x=>`<option value="${esc(x[0])}">`).join("")}</datalist>
  <p class="soft small">Consultadas pela Mesa, sozinha: Crossref, PubMed, OpenAlex, Europe PMC, Semantic Scholar, DOAJ e DataCite. As bases abaixo exigem login institucional ou chave e não têm acesso aberto para a página, então a Mesa não consegue consultá-las sozinha. Descobrem, não são fonte final.</p>
  <table class="tab"><thead><tr><th>Base</th><th>Abrir</th><th>Consulta pronta</th></tr></thead><tbody>${BASES_INFO.map(([n,u])=>`<tr><td>${esc(n)}</td><td>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">abrir</a>`:"sem endereço público conhecido"}</td><td><button class="link" data-act="copiar-txt" data-txt="${esc(t)}">Copiar título</button></td></tr>`).join("")}</tbody></table></details>`}
+const TIPOS_ACH=["Citações (informe o número)","Seminal (frase de crédito de origem)","Contraponto","Sustentação: vários grupos","Sustentação: isolado","Retratação ou correção","Referência existe e confere","Outro (só registro)"];
+const achTipo=(r,t)=>(r.achados||[]).filter(a=>a.tipo===t);
+function campoEf(r){const A=r.achados||[];if(!A.length)return r.campo;const c=r.campo?{...r.campo,contagens:{...(r.campo.contagens||{OpenAlex:r.campo.citacoes})},semInd:[...(r.campo.semInd||[])],sinais:[...(r.campo.sinais||[])]}:{citacoes:0,contagens:{},ult5:null,semInd:[],sinais:[],varridos:0,via:"seus achados"};
+ A.forEach(a=>{if(a.tipo===TIPOS_ACH[0]){const n=parseInt((a.texto.match(/\d[\d.]*/)||[""])[0].replace(/\./g,""));if(!isNaN(n)){c.contagens[a.base+" (seu achado)"]=n;if(n>(c.citacoes||0)){c.citacoes=n;c.ult5=null}}}
+  else if(a.tipo===TIPOS_ACH[1])c.semInd.push({trecho:a.texto,titulo:a.base+" (seu achado)",ano:a.data.slice(-4),doi:""});
+  else if(a.tipo===TIPOS_ACH[2]){c.sinais.push({trecho:a.texto,titulo:a.base+" (seu achado)",ano:a.data.slice(-4)});c.varridos=Math.max(1,c.varridos||0)}
+  else if(a.tipo===TIPOS_ACH[5])c.retratado=true});return c}
+function achSust(r){return achTipo(r,TIPOS_ACH[3]).length?"vários grupos":achTipo(r,TIPOS_ACH[4]).length?"isolado":""}
 function achadosHtml(r){const A=r.achados||[];return `<h4>Achados seus em outras bases</h4><p class="soft small">Para o que você encontrou em CAPES, Scopus, Embase, Elicit e outras bases que a Mesa não alcança: registre a base, o achado e, se quiser, o link. Entra no relatório e no cartão da referência.</p>
- ${A.length?`<ul class="lista">${A.map((a,i)=>`<li><b>${esc(a.base)}</b> · ${esc(a.data)}<br>${esc(a.texto)}${a.link?` · <a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>`:""} <button class="link" data-act="achado-del" data-id="${r.id}" data-i="${i}">remover</button></li>`).join("")}</ul>`:""}
+ ${A.length?`<ul class="lista">${A.map((a,i)=>`<li><b>${esc(a.base)}</b> · ${esc(a.tipo||"")} · ${esc(a.data)}<br>${esc(a.texto)}${a.link?` · <a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>`:""} <button class="link" data-act="achado-del" data-id="${r.id}" data-i="${i}">remover</button></li>`).join("")}</ul>`:""}
+ <label for="ac${r.id}">Tipo do achado</label><select id="ac${r.id}">${TIPOS_ACH.map(t=>`<option>${esc(t)}</option>`).join("")}</select>
+ <p class="soft small">Achados dos tipos acima entram nos critérios do Núcleo e no termômetro como se a Mesa os tivesse encontrado, marcados como “seu achado”.</p>
  <label for="ab${r.id}">Base</label><input id="ab${r.id}" list="bases-lista" placeholder="ex.: Scopus AI">
  <label for="at${r.id}">O que você achou (citações, contraponto, versão, texto completo…)</label><textarea id="at${r.id}" rows="3"></textarea>
  <label for="al${r.id}">Link (opcional)</label><input id="al${r.id}" placeholder="https://…">
@@ -787,7 +801,7 @@ function relatorio(){
 }
 function e8(){return `<h2>Exportação</h2><p class="soft">Arquivos gerados neste aparelho. PDFs e Markdown de terceiros não entram na exportação.</p>
  <div class="resumo"><div><b>${S.refs.length}</b>referências</div><div><b>${Object.keys(S.dec).length}</b>decisões</div></div>
- <div class="row"><button class="primary" data-act="exp-rel">Baixar relatório em Markdown</button><button data-act="exp-json">Baixar estado em JSON</button></div>
+ <div class="row"><button class="primary" data-act="exp-zip">Baixar a pasta mesa/ em ZIP</button><button data-act="exp-rel">Baixar relatório em Markdown</button><button data-act="exp-json">Baixar estado em JSON</button></div>
  <label for="impjson">Importar JSON salvo antes</label><input type="file" id="impjson" accept=".json,application/json">
  <div class="row"><button data-act="limpar">Limpar o estado deste aparelho</button></div><div id="aviso" class="msg" role="status"></div>`;
 }
@@ -906,6 +920,22 @@ async function verificarTodas(){
 const csvq=s=>'"'+String(s??"").replace(/"/g,'""')+'"';
 function expCsv(m){return "titulo,autor,ano,revista,doi\n"+m.map(r=>{const c=refCsv(r);return [c.titulo,c.autor,c.ano,c.revista,c.doi].map(csvq).join(",")}).join("\n")}
 function expBib(m){return m.map((r,i)=>{const c=refCsv(r);return `@article{mesa${i+1},\n  title = {${c.titulo}},\n  author = {${c.autor}},\n  year = {${c.ano}},\n  journal = {${c.revista}},\n  doi = {${c.doi}}\n}`}).join("\n\n")}
+function expRis(m){return m.map(r=>{const c=refCsv(r);return `TY  - JOUR\nTI  - ${c.titulo}\nAU  - ${c.autor}\nPY  - ${c.ano}\nJO  - ${c.revista}\n${c.doi?"DO  - "+c.doi+"\n":""}ER  - `}).join("\n\n")}
+const CRC=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=~0;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(~c)>>>0};
+function zipar(arqs){const enc=new TextEncoder();const P=[],C=[];let off=0;const w16=(a,v)=>a.push(v&255,(v>>8)&255),w32=(a,v)=>{w16(a,v&0xFFFF);w16(a,(v>>>16)&0xFFFF)};
+ arqs.forEach(([nome,txt])=>{const n=enc.encode(nome),d=enc.encode(txt),c=crc32(d);const h=[];w32(h,0x04034b50);w16(h,20);w16(h,0x0800);w16(h,0);w16(h,0);w16(h,0x21);w32(h,c);w32(h,d.length);w32(h,d.length);w16(h,n.length);w16(h,0);
+  P.push(new Uint8Array(h),n,d);const e=[];w32(e,0x02014b50);w16(e,20);w16(e,20);w16(e,0x0800);w16(e,0);w16(e,0);w16(e,0x21);w32(e,c);w32(e,d.length);w32(e,d.length);w16(e,n.length);w16(e,0);w16(e,0);w16(e,0);w16(e,0);w32(e,0);w32(e,off);C.push(new Uint8Array(e),n);off+=h.length+n.length+d.length});
+ const tam=C.reduce((s,x)=>s+x.length,0);const f=[];w32(f,0x06054b50);w16(f,0);w16(f,0);w16(f,arqs.length);w16(f,arqs.length);w32(f,tam);w32(f,off);w16(f,0);return new Blob([...P,...C,new Uint8Array(f)],{type:"application/zip"})}
+function pastaMesa(){const m=S.refs.filter(r=>r.keep===true);const A=[];const sem=JSON.parse(JSON.stringify(S));delete sem.exec;
+ A.push(["mesa/mesa.json",JSON.stringify(sem,null,1)],["mesa/indice_referencias.md",expMdLista(m)]);
+ A.push(["mesa/highlights_evidencias.md","# Highlights\n\n"+m.map(r=>{const h=S.hl[r.id]||[];return h.length?`## ${autoresRef(r)} (${r.year||"s.d."})\n\n`+h.map(x=>`> ${x.trecho}\n\n${x.motivo||"Destaque"} · p. ${x.pagina}${x.nota?" · "+x.nota:""}`).join("\n\n"):""}).filter(Boolean).join("\n\n")]);
+ A.push(["mesa/decisoes.md","# Decisões\n\n"+S.occ.map(o=>{const d=S.dec[o.id];return `- ${o.raw} (p. ${o.pagina}): ${d?OPC[d.v]:"sem decisão"}`}).join("\n")]);
+ m.forEach(r=>{const g=r.verif?.reg||{};const id=nomeMd(r).replace(/\.md$/,"");const dir=`mesa/biblioteca/${id}/`;
+  if(MD[r.id])A.push([dir+"artigo.md",mdObsidian(r)]);
+  A.push([dir+"metadados.json",JSON.stringify({referencia:r.raw,registro:g,achados:r.achados||[]},null,1)]);
+  A.push([dir+"auditoria.md",`# Auditoria: ${autoresRef(r)} (${r.year||"s.d."})\n\n`+criterios(r,m).map(c=>`- ${c.nome}: ${c.ok===true?"atende":c.ok===false?"não":"pendente"}. ${String(c.txt).replace(/<[^>]+>/g,"")}`).join("\n")])});
+ return zipar(A)}
 function expMdLista(m){return "# Referências mantidas\n\n"+m.map(r=>{const c=refCsv(r);return `- ${c.autor} (${c.ano}). ${c.titulo}. ${c.revista}.${c.doi?` https://doi.org/${c.doi}`:""}`}).join("\n")}
 
 /* ---------- eventos ---------- */
@@ -945,7 +975,7 @@ document.addEventListener("click",async ev=>{
  else if(a==="filtro-marca"){S.filtroMarca=b.dataset.marca||"";salvar();render()}
  else if(a==="filtro-tipo"){S.filtroTipo=b.dataset.tipo||"";salvar();render()}
  else if(a==="dados-um"){S.aberto=id;OCUPADA.add(id);b.disabled=true;b.textContent="Buscando…";try{await dadosCampo(r)}finally{OCUPADA.delete(id)}salvar();render()}
- else if(a==="achado-add"){const r=S.refs.find(x=>x.id===b.dataset.id);const t=$("at"+r.id).value.trim();if(r&&t){(r.achados=r.achados||[]).push({base:$("ab"+r.id).value.trim()||"outra base",texto:t,link:$("al"+r.id).value.trim(),data:new Date().toLocaleDateString("pt-BR")});salvar();render()}}
+ else if(a==="achado-add"){const r=S.refs.find(x=>x.id===b.dataset.id);const t=$("at"+r.id).value.trim();if(r&&t){(r.achados=r.achados||[]).push({tipo:$("ac"+r.id).value,base:$("ab"+r.id).value.trim()||"outra base",texto:t,link:$("al"+r.id).value.trim(),data:new Date().toLocaleDateString("pt-BR")});salvar();render()}}
  else if(a==="achado-del"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){r.achados.splice(+b.dataset.i,1);salvar();render()}}
  else if(a==="aceitar-prova"){const xs=(r.campo?.semInd||[]);if(xs.length>=3){r.seminal="confirmado";r.prova=xs.map(x=>`${x.trecho.replace(/\s+/g," ").trim()} — ${x.titulo} (${x.ano})${x.doi?" DOI "+x.doi:""}`).join("\n");salvar();render();aviso("Provas registradas. Confira os trechos nos trabalhos originais.")}}
  else if(a==="aplicar-ia"){if(aplicarIA(r)){S.aberto=id;salvar();render();aviso("Conclusões da IA aplicadas à ficha. Confira a prova do seminal no link antes de manter.")}else A("Nenhuma colagem com conclusão reconhecida. Peça à IA para responder nas linhas do formato.",true)}
@@ -974,6 +1004,8 @@ document.addEventListener("click",async ev=>{
  else if(a==="copiar-pacote"){const o=S.occ.find(x=>x.id===id);copiar(pacote(o),A)}
  else if(a==="desfazer"){desfazer()}
  else if(a==="md-obs"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r&&MD[r.id]){baixar(nomeMd(r),mdObsidian(r),"text/markdown;charset=utf-8")}}
+ else if(a==="exp-ris"){baixar("mesa-referencias.ris",expRis(S.refs.filter(x=>x.keep===true)),"application/x-research-info-systems")}
+ else if(a==="exp-zip"){const bl=pastaMesa();const u=document.createElement("a");u.href=URL.createObjectURL(bl);u.download="mesa.zip";u.click()}
  else if(a==="exp-rel"){baixar("relatorio-mesa.md",relatorio())}
  else if(a==="exp-json"){baixar("mesa-estado.json",JSON.stringify(S,null,1),"application/json")}
  else if(a==="limpar"){if(confirm("Apagar o estado e os textos guardados neste aparelho? Isso não pode ser desfeito.")){localStorage.removeItem(CHAVE);indexedDB.deleteDatabase("mesa-md");location.reload()}}
