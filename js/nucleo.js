@@ -5,8 +5,10 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const doiRe=/10\.\d{4,9}\/[^\s"'<>\])}]+/gi;
 function cleanDoi(d){return d.replace(/[.,;]+$/,"").toLowerCase()}
 function pageAt(text,pos){let page=1;const before=text.slice(0,pos);const marks=[...before.matchAll(/(?:<!--\s*p[aá]gina\s+(\d+)\s*-->|\[\s*p[aá]gina\s+(\d+)\s*\]|---\s*page\s+(\d+)|^\s*p[aá]gina\s+(\d+)\s*$)/gim)];if(marks.length){const m=marks[marks.length-1];page=+(m[1]||m[2]||m[3]||m[4])}else page=1+(before.match(/\f/g)||[]).length;return page}
-function sectionAt(text,pos){const before=text.slice(0,pos).split(/\n/);for(let i=before.length-1;i>=0;i--){const l=before[i].trim();const m=l.match(/^#{1,4}\s+(.+)/)||l.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú ]{2,40})$/);if(m)return m[1].trim()}return "sem seção detectada"}
-function sentenceAt(text,pos){let a=Math.max(text.lastIndexOf(".",pos-1),text.lastIndexOf("\n",pos-1))+1;let b=text.indexOf(".",pos);if(b<0)b=Math.min(text.length,pos+240);return text.slice(a,b+1).trim().replace(/\s+/g," ")}
+function sectionAt(text,pos){const before=text.slice(0,pos).split(/\n/);for(let i=before.length-1;i>=0;i--){const l=before[i].trim();const m=l.match(/^#{1,4}\s+(.+)/)||l.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú ]{2,40})$/);if(m){const t=m[1].trim();if(t.length<=90&&!/[.;:]$/.test(t)&&/^[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(t))return t}}return "sem seção detectada"}
+const ABREV=/(?:\bet al|\bp|\bpp|\bvs|\bDr|\bDra|\bProf|\bNo|\bFig|\bcf|\bex|\b[A-ZÁÉÍÓÚ])$/;
+function fimDeFrase(text,i){return /[.!?]/.test(text[i])&&/^["”)\]]*\s+["“(\[]*[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(text.slice(i+1,i+8))&&!ABREV.test(text.slice(Math.max(0,i-8),i))}
+function sentenceAt(text,pos){let a=pos;while(a>0&&text[a-1]!=="\n"&&!fimDeFrase(text,a-1))a--;if(a>0&&text[a-1]!=="\n")a=a;let b=pos;while(b<text.length&&text[b]!=="\n"&&!fimDeFrase(text,b))b++;if(b-a>600){a=Math.max(a,pos-300);b=Math.min(b,pos+300)}return text.slice(a,Math.min(text.length,b+1)).trim().replace(/\s+/g," ")}
 function parseRefs(block){
   block=(block||"").trim();if(!block)return[];
   const lines=block.split(/\n/);let items=[];let cur="";
