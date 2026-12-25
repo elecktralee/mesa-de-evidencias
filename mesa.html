@@ -39,6 +39,7 @@ header.topo .t{flex:1}header.topo .t p{margin:0}
 main{min-width:0}
 .resumo{display:flex;gap:var(--s4);flex-wrap:wrap;margin:var(--s3) 0;padding:var(--s3) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .resumo div{min-width:96px}.resumo b{display:block;font-size:24px;line-height:32px;font-weight:600}
+.fonte{border-bottom:1px solid var(--line);padding:var(--s2) 0}.fonte details{margin:0 0 0 var(--s3);border-top:1px solid var(--line)}mark{background:var(--sel);color:var(--ink);font-weight:600;padding:0 2px}
 .lista{margin:0;padding:0;list-style:none}.lista>li,.lista>details{border-bottom:1px solid var(--line);padding:var(--s2) 0}
 details>summary{cursor:pointer;min-height:40px;padding:var(--s1) 0}
 .est{font-weight:600}.est.ok{color:var(--act)}.est.aviso{color:var(--warn)}.est.alerta{color:var(--bad)}
@@ -100,6 +101,9 @@ async function mdLoad(){try{const d=await idb();await new Promise(res=>{const q=
 const anoAtual=new Date().getFullYear();
 const verOk=r=>r.verif&&["verificada","localizada","manual"].includes(r.verif.estado);
 const fonte=r=>MD[r.id]||"";
+const _confC=new Map();
+function confRef(r){if(!MD[r.id])return null;const ok=!!(S.fonteOk&&S.fonteOk[r.id]);const k=r.id+"|"+MD[r.id].length+"|"+(r.doi||"")+"|"+ok;if(_confC.has(k))return _confC.get(k);const a=apaRef(r);let v=confereFonte({doi:r.doi||(r.verif&&r.verif.reg&&r.verif.reg.doi)||"",tit:a.tit,sobrenome:(a.aut||"").split(",")[0],ano:a.ano},MD[r.id]);if(ok&&v.estado==="não confere")v={...v,estado:"aceita por você"};_confC.set(k,v);return v}
+function triarOc(o,r){const c=confRef(r);if(c&&c.estado==="não confere")return{estado:"fonte não confere",motivo:"O arquivo anexado não parece ser este artigo: "+c.faltas.join("; ")+". Troque o arquivo antes de conferir a citação.",score:0,trecho:"",pagina:"",secao:"",paragrafo:""};return triage(o.alvo||o.frase,MD[r.id])}
 const ocRef=o=>S.refs.find(r=>o.refIds.includes(r.id)&&MD[r.id]);
 const tok=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])];
 function hue(s){let h=0;for(const c of s||"")h=(h*31+c.charCodeAt(0))%360;return h}
@@ -681,7 +685,7 @@ function apaRef(r){if(!r)return{txt:"",md:"",html:"",aut:"",ano:""};const g=r.ve
   else{jn=rev;rtxt=rev+".";rmd=`*${rev}*.`;rhtml=`<i>${esc(rev)}</i>.`}}
  const link=doi?` https://doi.org/${doi}`:"";
  return{txt:`${aut} (${ano}). ${tit} ${rtxt}${link}`.replace(/\s+/g," ").trim(),md:`${aut} (${ano}). ${tit} ${rmd}${link}`.replace(/\s+/g," ").trim(),html:`${esc(aut)} (${esc(ano)}). ${esc(tit)} ${rhtml}${link?` <a href="${esc("https://doi.org/"+doi)}" target="_blank" rel="noopener">${esc("https://doi.org/"+doi)}</a>`:""}`.replace(/\s+/g," ").trim(),aut,ano,tit:tit.replace(/\.$/,""),jn}}
-function rotuloOc(o){const r=S.refs.find(x=>o.refIds.includes(x.id));const f=(o.frase||"").replace(/\s+/g," ").trim();const nome=r?(()=>{const a=apaRef(r);return a.aut?`${a.aut} (${a.ano||"s.d."})`:o.raw})():o.raw;const alvo=(o.raw||"").toLowerCase().replace(/^\(|\)$/g,"").split(/[;,]/)[0].trim();const i=alvo?f.toLowerCase().indexOf(alvo):-1;let a=i>90?i-90:0;if(a){const sp=f.indexOf(" ",a);if(sp>0&&sp<i)a=sp+1}let e=Math.min(f.length,a+220);if(e<f.length){const sp=f.lastIndexOf(" ",e);if(sp>a+120)e=sp}const t=f.slice(a,e);return `<span class="soft small">p. ${esc(o.pagina)}</span> “${a?"…":""}${esc(t)}${e<f.length?"…":""}” — <b>${esc(nome)}</b>`}
+function rotuloOc(o){const r=S.refs.find(x=>o.refIds.includes(x.id));const nome=r?(()=>{const a=apaRef(r);return a.aut?`${a.aut} (${a.ano||"s.d."})`:o.raw})():o.raw;const irm=r?S.occ.filter(x=>x.refIds.includes(r.id)):[o];const n=irm.findIndex(x=>x.id===o.id)+1;return `<span class="soft small">p. ${esc(o.pagina)}${o.secao&&o.secao!=="sem seção detectada"?" · "+esc(o.secao):""}${o.tabela?" · tabela":""}</span> <b>${esc(nome)}</b> <span class="soft small">· citação ${n} de ${irm.length}</span>`}
 const BASES_INFO=[["CAPES, buscador de periódicos (IA)","https://www.periodicos.capes.gov.br/"],["Scopus AI","https://www.scopus.com/"],["Elicit","https://elicit.com/"],["Embase AI","https://www.embase.com/"],["Engineering Village","https://www.engineeringvillage.com/"],["LeapSpace",""],["Sci-bot",""]];
 function painelBases(r){const g=r.verif?.reg||{};const t=g.titulo||tituloDe(r.raw);
  return `<details class="modulo"><summary>Bases e IAs de busca (conferência por você)</summary>${achadosHtml(r)}<datalist id="bases-lista">${BASES_INFO.map(x=>`<option value="${esc(x[0])}">`).join("")}</datalist>
@@ -740,11 +744,18 @@ function e5(){
  ${(()=>{const f=[...new Set(S.occ.flatMap(o=>o.refIds))].filter(id=>!MD[id]);return `<div class="row"><button class="primary" data-act="texto-todos" data-escopo="occ" ${verificando||!f.length?"disabled":""}>${f.length?`Buscar sozinha o texto de ${f.length} fonte(s) sem texto`:"Todas as fontes citadas já têm texto"}</button></div><p class="soft small" role="status" id="prog">${esc(prog)}</p>`})()}
  <div class="row"><button class="primary" data-act="triar" ${oc.length?"":"disabled"}>Rodar triagem em ${oc.length} citações</button></div>
  <div id="aviso" class="msg" role="status"></div>
- <ul class="lista">${S.occ.map(o=>{const r=ocRef(o);return `<details><summary>${rotuloOc(o)} · ${o.tri?`<span class="est ${o.tri.estado==="consta forte"?"ok":"aviso"}">${esc(o.tri.estado)}</span>`:r?"aguardando triagem":"sem fonte local"}</summary>${trecho(o)}</details>`}).join("")}</ul>`;
+ ${(()=>{const grupos=S.refs.map(r=>({r,os:S.occ.filter(o=>o.refIds.includes(r.id))})).filter(g=>g.os.length).sort((a,b)=>apaRef(a.r).txt.localeCompare(apaRef(b.r).txt,"pt"));const sem=S.occ.filter(o=>!o.refIds.length);
+  const est=o=>o.tri?`<span class="est ${o.tri.estado==="consta forte"?"ok":o.tri.estado==="fonte não confere"?"alerta":"aviso"}">${esc(o.tri.estado)}</span>`:(ocRef(o)?"aguardando triagem":"sem fonte local");
+  return grupos.map(({r,os})=>{const a=apaRef(r);const c=confRef(r);
+   const cf=c?`<p class="soft small"><b>Conferência da fonte anexada: ${esc(c.estado)}.</b> ${esc(c.sinais.join("; "))}${c.faltas.length?(c.sinais.length?" · ":"")+"faltou: "+esc(c.faltas.join("; ")):""}</p>${c.estado==="não confere"?`<div class="row"><button data-act="fonte-ok" data-id="${r.id}">É este artigo mesmo; usar assim</button></div>`:""}`:`<p class="soft small"><b>Sem texto da fonte anexado.</b> Anexe o Markdown no passo 5 para conferir.</p>`;
+   return `<details class="fonte" ${os.some(o=>S.aberto===o.id)?"open":""}><summary><b>${esc(a.aut||r.raw.slice(0,40))} (${esc(a.ano||"s.d.")})</b> · ${os.length} citaç${os.length>1?"ões":"ão"} no texto · ${c?esc("fonte "+c.estado):"sem fonte local"}</summary>
+   <div class="bloco">${a.html}</div>${cf}
+   ${os.map((o,i)=>`<details data-ab="${o.id}" ${S.aberto===o.id?"open":""}><summary><span class="soft small">Citação ${i+1} de ${os.length}</span> · <span class="soft small">p. ${esc(o.pagina)}${o.secao&&o.secao!=="sem seção detectada"?" · "+esc(o.secao):""}${o.tabela?" · tabela":""}</span> · ${est(o)}</summary>${trecho(o,true)}</details>`).join("")}</details>`}).join("")+(sem.length?`<details class="fonte"><summary><b>Citações sem referência correspondente</b> · ${sem.length}</summary>${sem.map(o=>`<details><summary><span class="soft small">p. ${esc(o.pagina)}</span> · ${esc(o.raw)}</summary>${trecho(o,true)}</details>`).join("")}</details>`:"")})()}`;
 }
-function trecho(o){const refs=S.refs.filter(r=>o.refIds.includes(r.id));const rr=ocRef(o);
- return `<div class="cmp"><div><b>No corpo (p. ${esc(o.pagina)}${o.secao?", "+esc(o.secao):""}${o.tabela?"; linha de tabela, colunas misturadas pela conversão":""})</b><div class="bloco">${esc(o.frase)}</div></div>
- <div><b>Referência (APA)</b><div class="bloco">${refs.length?refs.map(r=>apaRef(r).html).join("<br>"):"Citação sem referência correspondente."}</div></div>
+function frasePt(o){let f=esc(o.frase);const raw=o.tabela?"":esc(o.raw);if(raw){const k=f.indexOf(raw);if(k>=0)f=f.slice(0,k)+"<mark>"+raw+"</mark>"+f.slice(k+raw.length)}return f}
+function trecho(o,semRef){const refs=S.refs.filter(r=>o.refIds.includes(r.id));const rr=ocRef(o);
+ return `<div class="cmp"><div><b>No corpo (p. ${esc(o.pagina)}${o.secao?", "+esc(o.secao):""}${o.tabela?"; linha de tabela, colunas misturadas pela conversão":""})</b><div class="bloco">${frasePt(o)}</div>${o.alvo?`<p class="soft small">Frase com mais de uma citação. Trecho avaliado para esta: ${esc(o.alvo)}</p>`:""}</div>
+ ${semRef?"":`<div><b>Referência (APA)</b><div class="bloco">${refs.length?refs.map(r=>apaRef(r).html).join("<br>"):"Citação sem referência correspondente."}</div></div>`}
  ${o.tri?`<div><b>Na fonte${o.tri.trecho?` (${esc(rr&&temPag(MD[rr.id])&&o.tri.pagina?"p. "+o.tri.pagina:"sem paginação")}${o.tri.secao?", "+esc(o.tri.secao):""})`:""}</b><div class="bloco">${esc(o.tri.trecho)||"Nenhum trecho candidato."}</div><p class="soft small">${esc(o.tri.motivo)}</p></div>`:""}
  ${S.ia[o.id]?`<div><b>Resposta registrada ${IA}</b><div class="bloco">${esc(S.ia[o.id].texto)}</div></div>`:""}</div>`}
 
@@ -785,7 +796,7 @@ function e6(){
  <p class="soft small">Esta página não chama IA nem guarda chave. Para rodar no OpenCode, copie o pacote e cole lá, no seu computador; a chave fica só lá. Depois traga a resposta para cá.</p>
  <div id="aviso" class="msg" role="status"></div>
  ${d.length?`<ul class="lista">${d.map(o=>{const p=pacote(o);const tk=tokensEstimados(p);const r0=S.refs.find(r=>o.refIds.includes(r.id));const sem=!ocRef(o);
- return `<details ${S.aberto===o.id?"open":""} data-ab="${o.id}"><summary>${rotuloOc(o)} · ${o.tri?esc(o.tri.estado):"sem texto da fonte"} · <b>${esc(termometro(o).faixa)}</b>${temCol(o)?` · com ${S.col["o:"+o.id].length} colagem(ns) ${IA}`:""}</summary>${trecho(o)}
+ return `<details ${S.aberto===o.id?"open":""} data-ab="${o.id}"><summary>${rotuloOc(o)} <span class="soft small">“${esc(o.frase)}”</span> · ${o.tri?esc(o.tri.estado):"sem texto da fonte"} · <b>${esc(termometro(o).faixa)}</b>${temCol(o)?` · com ${S.col["o:"+o.id].length} colagem(ns) ${IA}`:""}</summary>${trecho(o)}
  ${htmlTermo(o)}
  ${sem&&r0?`<p class="msg">A Mesa ainda não tem o texto desta fonte.</p><div class="row"><button class="primary" data-act="texto-aberto" data-id="${r0.id}" data-oc="${o.id}">Buscar texto aberto (Europe PMC, PMC, OpenAlex)</button></div>${pedidoMaterial(r0)}`:`<div class="row"><button data-act="triar-uma" data-id="${o.id}">Refazer a triagem desta citação</button></div>`}
  <p class="soft small">Pacote ≈ ${tk} tokens de entrada${tk>4000?" (acima de 4.000: confira se cabe só o trecho necessário)":""}.</p>
@@ -985,7 +996,7 @@ document.addEventListener("click",async ev=>{
  else if(a==="abrir-ia"){const o=b.dataset.de==="caso"?S.occ.find(x=>x.id===id):null;const p=b.dataset.de==="caso"?(o&&pacote(o)):(r&&promptNucleo(r));if(!p)return;await navigator.clipboard?.writeText(p).catch(()=>{});A(`Prompt copiado. Abri o ${b.dataset.ia}: cole lá com Ctrl+V.`);window.open(LINKS_IA[b.dataset.ia],"_blank","noopener")}
  else if(a==="prompt-nucleo"){copiar(promptNucleo(r),A)}
  else if(a==="dados-todos"){dadosTodos()}
- else if(a==="texto-todos"){verificando=true;const ids=new Set(S.occ.flatMap(o=>o.refIds));const al=S.refs.filter(r=>!MD[r.id]&&(b.dataset.escopo==="occ"?ids.has(r.id):r.keep===true));let i=0,n=0;for(const r of al){i++;prog=`Buscando texto ${i} de ${al.length}: ${(r.verif?.reg?.titulo||r.raw).slice(0,50)}…`;if($("prog"))$("prog").textContent=prog;let res="erro";try{res=await buscarTextoAberto(r)}catch(e){}if(res==="ok"){n++;S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triage(o.frase,MD[r.id])})}salvar()}verificando=false;prog=`Texto aberto obtido de ${n} de ${al.length} fontes. As demais precisam do Markdown anexado.`;salvar();render()}
+ else if(a==="texto-todos"){verificando=true;const ids=new Set(S.occ.flatMap(o=>o.refIds));const al=S.refs.filter(r=>!MD[r.id]&&(b.dataset.escopo==="occ"?ids.has(r.id):r.keep===true));let i=0,n=0;for(const r of al){i++;prog=`Buscando texto ${i} de ${al.length}: ${(r.verif?.reg?.titulo||r.raw).slice(0,50)}…`;if($("prog"))$("prog").textContent=prog;let res="erro";try{res=await buscarTextoAberto(r)}catch(e){}if(res==="ok"){n++;S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triarOc(o,r)})}salvar()}verificando=false;prog=`Texto aberto obtido de ${n} de ${al.length} fontes. As demais precisam do Markdown anexado.`;salvar();render()}
  else if(a==="core-sel"){S.coreSel=S.coreSel===id?"":id;salvar();render()}
  else if(a==="ir-nucleo"){ir(2)}
  else if(a==="ligar-oc"){const o=S.occ[+b.dataset.i];if(o&&!o.refIds.includes(b.dataset.ref))o.refIds.push(b.dataset.ref);recalcSalvar()}
@@ -1013,14 +1024,15 @@ document.addEventListener("click",async ev=>{
  else if(a==="col-del"){S.col[b.dataset.key].splice(+b.dataset.i,1);S.aberto=b.dataset.key.slice(2);salvar();render()}
  else if(a==="col-cont"){const k=b.dataset.key;const q=$("cq-"+k).value.trim();if(!q)return A("Escreva a próxima pergunta.",true);const u=(S.col[k]||[]).slice(-1)[0];copiar(`Continuando a conferência anterior.${u?`\n\nÚltima resposta recebida:\n"""${u.texto.slice(0,1500)}"""`:""}\n\nNova pergunta: ${q}\n\nMesmas regras: use só os trechos fornecidos, cite a frase literal da fonte entre aspas e diga “não sei” quando não houver base. Mantenha as linhas de formato (estado, trecho literal, justificativa).`,A)}
  else if(a==="copiar-txt"){copiar(b.dataset.txt,A)}
- else if(a==="texto-aberto"){b.disabled=true;b.textContent="Buscando…";const res=await buscarTextoAberto(r);S.aberto=b.dataset.oc||id;if(res==="ok")S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triage(o.frase,MD[r.id])});salvar();render();aviso(res==="ok"?"Texto aberto obtido, sem paginação. A triagem já rodou nas citações desta fonte.":res==="sem-oa"?"Não achei versão de texto aberto desta fonte. Anexe o Markdown na etapa 5.":"Falha ao buscar agora. Tente de novo.",res!=="ok")}
- else if(a==="triar-uma"){const o=S.occ.find(x=>x.id===id);const rr=o&&ocRef(o);if(rr){o.tri=triage(o.frase,MD[rr.id]);S.aberto=id;salvar();render()}}
+ else if(a==="texto-aberto"){b.disabled=true;b.textContent="Buscando…";const res=await buscarTextoAberto(r);S.aberto=b.dataset.oc||id;if(res==="ok")S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triarOc(o,r)});salvar();render();aviso(res==="ok"?"Texto aberto obtido, sem paginação. A triagem já rodou nas citações desta fonte.":res==="sem-oa"?"Não achei versão de texto aberto desta fonte. Anexe o Markdown na etapa 5.":"Falha ao buscar agora. Tente de novo.",res!=="ok")}
+ else if(a==="fonte-ok"){S.fonteOk=S.fonteOk||{};S.fonteOk[id]=true;const rf=S.refs.find(x=>x.id===id);S.occ.forEach(o=>{if(rf&&o.refIds.includes(id))o.tri=null});salvar();render();aviso("Fonte aceita por você. Rode a triagem de novo.")}
+ else if(a==="triar-uma"){const o=S.occ.find(x=>x.id===id);const rr=o&&ocRef(o);if(rr){o.tri=triarOc(o,rr);S.aberto=id;salvar();render()}}
  else if(a==="exp-csv"||a==="exp-bib"||a==="exp-md"){const m=S.refs.filter(x=>x.keep===true);
   if(a==="exp-csv")baixar("mesa-zotero.csv",expCsv(m),"text/csv;charset=utf-8");else if(a==="exp-bib")baixar("mesa-referencias.bib",expBib(m));else baixar("mesa-referencias.md",expMdLista(m));
   m.forEach(x=>x.cad=true);salvar();render()}
  else if(a==="hl-sug"){const x=sugestoesHl(r)[+b.dataset.i];if(x){(S.hl[id]=S.hl[id]||[]).push({pagina:x.pagina,trecho:x.trecho,motivo:"Trecho que sustenta citação",nota:""});S.aberto=id;salvar();render()}}
  else if(a==="del-hl"){S.hl[id].splice(+b.dataset.i,1);S.aberto=id;salvar();render()}
- else if(a==="triar"){let n=0;S.occ.forEach(o=>{const rr=ocRef(o);if(rr){o.tri=triage(o.frase,MD[rr.id]);n++}});salvar();render();aviso(`Triagem local feita em ${n} citações.`)}
+ else if(a==="triar"){let n=0;S.occ.forEach(o=>{const rr=ocRef(o);if(rr){o.tri=triarOc(o,rr);n++}});salvar();render();aviso(`Triagem local feita em ${n} citações.`)}
  else if(a==="copiar-pacote"){const o=S.occ.find(x=>x.id===id);copiar(pacote(o),A)}
  else if(a==="desfazer"){desfazer()}
  else if(a==="md-obs"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r&&MD[r.id]){baixar(nomeMd(r),mdObsidian(r),"text/markdown;charset=utf-8")}}
