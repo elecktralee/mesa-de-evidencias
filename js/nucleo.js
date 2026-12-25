@@ -24,7 +24,7 @@ function parseRefs(block){
   return items.map((raw,i)=>{
     const doi=(raw.match(doiRe)||[]).map(cleanDoi)[0]||"";
     const year=(raw.match(/\b(19|20)\d{2}\b/)||[])[0]||"";
-    const surname=norm((raw.match(/^([A-Za-zÁ-ú'’-]+)/)||[])[1]||"").replace(/[^a-z-]/g,"");
+    const surname=norm(((raw.match(/^((?:(?:da|de|do|dos|das|van|von|del|della|di|la|le|el|al|bin|ten|ter)\s+)*[A-Za-zÁ-ú'’-]+)/i)||[])[1]||"").replace(/\s+/g,"")).replace(/[^a-z-]/g,"");
     const title=raw.replace(doiRe,"").slice(0,180);
     return{id:"ref-"+(i+1),n:i+1,raw,doi,year,surname,title,estado:doi?"pronto":"conferir-metadado",perna:"",prova:""};
   });
@@ -43,8 +43,9 @@ function parseDocument(text){
     push(mm[0],mm.index,ids.map(n=>refs[n-1]?.id).filter(Boolean),"numerica");
     occ[occ.length-1].nums=ids;
   }
-  for(const mm of body.matchAll(/\(([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?(?:\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?,\s*((?:19|20)\d{2})[a-z]?\)/g)){
-    const sn=norm(mm[1]);const ref=acha(sn,mm[2]);
+  const PART="(?:(?:da|de|do|dos|das|van|von|del|della|di|la|le|el)\\s+)*";
+  for(const mm of body.matchAll(new RegExp("\\(("+PART+"[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+(?:\\s+[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?)(?:\\s+et al\\.)?(?:\\s*(?:&|e|and)\\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?,\\s*((?:19|20)\\d{2})[a-z]?\\)","g"))){
+    const sn=norm(mm[1]).replace(/\s+/g,"");const ref=acha(sn,mm[2]);
     push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
   }
   for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
@@ -68,7 +69,7 @@ function searchLocal(source,query){
 function triage(frase,source){
   const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
   const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
-  const ft=toks(frase);const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/\s+/g," ").trim();const paras=(source||"").split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
+  const ft=toks(frase);const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/\s+/g," ").trim();const mr=[...(source||"").matchAll(/^#{0,4}\s*(?:references|referências|referencias|bibliography|bibliografia|literature cited)\s*$/gim)].pop();const corte=mr&&mr.index>(source||"").length*0.5?mr.index:(source||"").length;const paras=(source||"").slice(0,corte).split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
   if(ft.length<3)return{estado:"não localizado",motivo:"A frase do corpo é curta demais (quase só a citação) para localizar o trecho na fonte.",score:0,trecho:"",pagina:"",secao:"",paragrafo:""};
   let best=null;
   paras.forEach((p,i)=>{const pt=new Set(toks(p));const inter=ft.filter(w=>pt.has(w));const score=ft.length?inter.length/ft.length:0;
@@ -80,12 +81,13 @@ function triage(frase,source){
   const pop=s=>["celula","animal","rato","crianca","adolescente","adulto","idoso","paciente","estudante"].filter(w=>norm(s).includes(w));
   const fp=pop(frase),bp=best?pop(best.trecho):[];
   let estado,motivo;
-  if(!best||best.score<0.18){estado="não localizado";motivo="busca local não achou trecho suficiente na fonte importada"}
+  if(!best||best.score<0.18){estado="não localizado";const en=((source||"").match(/\b(the|and|of|with|was|were)\b/gi)||[]).length>40&&(String(frase).match(/\b(de|que|com|para|uma|os|as|do|da)\b/gi)||[]).length>3;motivo=en?"A frase está em português e a fonte em inglês: a busca local compara palavras e não atravessa idiomas. Use o executor ou procure o trecho à mão.":"busca local não achou trecho suficiente na fonte importada";if(en)best=null}
   else if(fn.length&&!numOk){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
   else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
   else if(fp.length&&bp.length&&!fp.some(x=>bp.includes(x))){estado="não testou isso";motivo="população da frase difere da população do trecho"}
   else if(best.score>=0.55){estado="consta forte";motivo="alta correspondência formal de termos"+(fn.length?" e números":"")}
   else{estado="consta parcial";motivo="correspondência formal intermediária; conferir nuance"}
+  if(estado==="não localizado")return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:"",pagina:"",secao:"",paragrafo:""};
   return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:best?.trecho||"",pagina:best?.pagina||"",secao:best?.secao||"",paragrafo:best?.paragrafo||""};
 }
 function parseCandidates(text){
