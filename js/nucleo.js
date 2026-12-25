@@ -30,8 +30,23 @@ function parseRefs(block){
     return{id:"ref-"+(i+1),n:i+1,raw,doi,year,surname,title,estado:doi?"pronto":"conferir-metadado",perna:"",prova:""};
   });
 }
+function repararTitulos(t){
+  const L=String(t||"").split("\n"),out=[];
+  const fim=s=>/[.!?:”"')\]]\s*$/.test(s.trim());
+  for(const l of L){
+    const m=l.match(/^(#{1,6})\s+(.*)$/);
+    if(m){const txt=m[2].trim();let k=out.length-1;while(k>=0&&!out[k].trim())k--;const prev=k>=0?out[k]:"";
+      const pt=prev.trim();const isHead=/^#{1,6}\s/.test(pt);
+      const prevTexto=pt&&!/^<!--/.test(pt)&&!/^\|/.test(pt)&&!/^(?:\d+[.)]|[-*•])\s/.test(pt);
+      const num=/^\d+(?:\.\d+)*\.?\s/.test(txt);
+      if(prevTexto&&!fim(pt)&&!num&&(!isHead||true)){out[k]=prev.replace(/\s+$/,"")+" "+txt;out.length=k+1;continue}
+    }
+    out.push(l);
+  }
+  return out.map(l=>{const m=l.match(/^#{1,6}\s+(.*)$/);if(!m)return l;const w=m[1].trim().split(/\s+/).length;return(w>12||/[.!?]$/.test(m[1].trim())&&!/^\d+(?:\.\d+)*\.?\s/.test(m[1].trim()))?m[1].trim():l}).join("\n");
+}
 function parseDocument(text){
-  text=text||"";
+  text=repararTitulos(text||"");
   const m=text.match(/\n\s*(?:#{1,4}\s*)?(referências|referencias|references|bibliografia|bibliography)\s*\n/i);
   let body=text,refsBlock="";
   if(m){body=text.slice(0,m.index);refsBlock=text.slice(m.index+m[0].length)}
@@ -69,6 +84,7 @@ function searchLocal(source,query){
 }
 const GLOS={estresse:["stress"],estressante:["stress"],suicidio:["suicide"],suicidios:["suicide"],natal:["christmas"],natalino:["christmas"],natalina:["christmas"],familia:["family","families"],familiar:["family"],religiao:["religio"],religioso:["religio"],religiosos:["religio"],presentes:["gift"],presente:["gift"],dinheiro:["money"],dividas:["debt"],ansiedade:["anxiety"],depressao:["depress"],internacoes:["admission"],emergencias:["emergency"],mortalidade:["mortality"],mortes:["death","mortal"],cardiaca:["cardiac"],satisfacao:["satisfaction"],afeto:["affect"],alcool:["alcohol"],feriado:["holiday"],feriados:["holiday"],risco:["risk"],semana:["week"],participantes:["participants"],adultos:["adults"],estudo:["study"],amostra:["sample"],bem:["well"],estar:["being"],festas:["holiday","festive"],celebrantes:["celebrat"],gastar:["spend"],gastos:["spend"],receber:["receiv"],menor:["lower","less"],maior:["higher","greater","more"],queda:["decrease","decline","lower"],aumento:["increase","higher"],pico:["peak","spike"],jovens:["young"],idosos:["older","elder"],homens:["male","men"],mulheres:["female","women"],satisfeitos:["satisf"],estressados:["stress"]};
 function triage(frase,source){
+  source=repararTitulos(source||"");
   const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
   const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
   const ft=toks(frase);
