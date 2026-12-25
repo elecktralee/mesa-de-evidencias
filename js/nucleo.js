@@ -36,6 +36,7 @@ function parseDocument(text){
   if(m){body=text.slice(0,m.index);refsBlock=text.slice(m.index+m[0].length)}
   else if((text.match(doiRe)||[]).length&&text.length<4000){refsBlock=text;body=""}
   const refs=parseRefs(refsBlock);const occ=[];
+  const acha=(sn,ano)=>{let r=refs.find(x=>x.surname===sn&&x.year===ano);if(r)return r;const c=refs.filter(x=>x.year===ano&&new RegExp("\\b"+sn+"\\b").test(norm((x.raw||"").split(/\(\s*(?:19|20)\d{2}/)[0])));return c.length===1?c[0]:null};
   const push=(raw,pos,refIds,tipo)=>{occ.push({id:"occ-"+(occ.length+1),raw,tipo,refIds,pagina:pageAt(body,pos),secao:sectionAt(body,pos),frase:sentenceAt(body,pos)})};
   for(const mm of body.matchAll(/\[(\d+(?:\s*[-,–]\s*\d+)*)\]/g)){
     let ids=[];for(const part of mm[1].split(",")){const r=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);if(r){for(let k=+r[1];k<=+r[2];k++)ids.push(k)}else if(/^\d+$/.test(part.trim()))ids.push(+part.trim())}
@@ -43,11 +44,11 @@ function parseDocument(text){
     occ[occ.length-1].nums=ids;
   }
   for(const mm of body.matchAll(/\(([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?(?:\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?,\s*((?:19|20)\d{2})[a-z]?\)/g)){
-    const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    const sn=norm(mm[1]);const ref=acha(sn,mm[2]);
     push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
   }
   for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
-    if(body[mm.index-1]==="(")continue;const sn=norm(mm[1]);const ref=refs.find(r=>r.surname===sn&&r.year===mm[2]);
+    if(body[mm.index-1]==="(")continue;const sn=norm(mm[1]);const ref=acha(sn,mm[2]);
     push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
   }
   occ.sort((a,b)=>a.frase.length-b.frase.length); // stable-ish; ids reassigned below by appearance in frase not critical
@@ -67,10 +68,11 @@ function searchLocal(source,query){
 function triage(frase,source){
   const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
   const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
-  const ft=toks(frase);const paras=(source||"").split(/\n\s*\n/).filter(p=>p.trim());
+  const ft=toks(frase);const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/\s+/g," ").trim();const paras=(source||"").split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
+  if(ft.length<3)return{estado:"não localizado",motivo:"A frase do corpo é curta demais (quase só a citação) para localizar o trecho na fonte.",score:0,trecho:"",pagina:"",secao:"",paragrafo:""};
   let best=null;
   paras.forEach((p,i)=>{const pt=new Set(toks(p));const inter=ft.filter(w=>pt.has(w));const score=ft.length?inter.length/ft.length:0;
-    if(!best||score>best.score)best={score,paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,500),pagina:pageAt(source,source.indexOf(p)+p.length),secao:sectionAt(source,source.indexOf(p)+p.length)}});
+    if(!best||score>best.score)best={score,paragrafo:i+1,trecho:limpa(p).slice(0,500),pagina:pageAt(source,source.indexOf(p)+p.length),secao:sectionAt(source,source.indexOf(p)+p.length)}});
   const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
   const fn=nums(frase),bn=best?nums(best.trecho):[];
   const numOk=fn.every(n=>bn.includes(n));

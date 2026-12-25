@@ -83,6 +83,7 @@ let S={doc:"",refs:[],occ:[],orfasCorpo:[],orfasRefs:[],dups:[],step:0,dec:{},hi
 let MD={};           // refId -> texto integral (fica no IndexedDB, nunca no localStorage)
 let verificando=false,prog="";
 try{Object.assign(S,JSON.parse(localStorage.getItem(CHAVE)||"{}"))}catch(e){}
+function atualizarOcc(){if(!S.doc||!S.occ||!S.occ.length||S.vOcc===3)return;try{const p=parseDocument(S.doc);const novo=new Map(p.occ.map(o=>[o.id+"|"+o.raw,o]));S.occ.forEach(o=>{const n=novo.get(o.id+"|"+o.raw);if(n){o.frase=n.frase;o.secao=n.secao;o.pagina=n.pagina;if(!o.refIds.length&&n.refIds.length&&n.refIds.every(id=>S.refs.some(r=>r.id===id)))o.refIds=n.refIds;if(o.tri&&(!o.tri.trecho||/^<!--/.test(o.tri.trecho)))delete o.tri}});recalcOrfas();S.vOcc=3;localStorage.setItem(CHAVE,JSON.stringify(S))}catch(e){}}
 
 /* ---------- persistência ---------- */
 let tSave;
@@ -635,7 +636,7 @@ function e2(){
  <div class="row"><button data-act="aplicar-ia" data-id="${r.id}">Aplicar à ficha o que a IA concluiu</button></div></details></details>`}).join("")}</ul>`;
 }
 
-function refCsv(r){const g=r.verif?.reg||{};return{titulo:g.titulo||r.title,autor:g.autor||r.surname,ano:g.ano||r.year,revista:g.revista||"",doi:g.doi||r.doi||""}}
+function refCsv(r){const g=r.verif?.reg||{};return{titulo:g.titulo||r.title,autor:g.autor||autoresRef(r)||r.surname,ano:g.ano||r.year,revista:g.revista||"",doi:g.doi||r.doi||""}}
 function vazioMantidas(){const v=S.refs.filter(r=>verOk(r)&&!r.campo?.retratado).length;return `<div class="row">${v?`<button class="primary" data-act="manter-verificadas">Manter as ${v} verificadas (sem retratadas)</button>`:""}<button data-act="ir-nucleo">Ir ao Núcleo para decidir uma a uma</button></div>`}
 function e3(){
  const m=S.refs.filter(r=>r.keep===true);
@@ -649,7 +650,7 @@ function e3(){
 
 function qualidadeMd(t){const c=t.replace(/<!--[\s\S]*?-->/g,"").replace(/[#*_>|`\[\]()]/g," ");const T=c.split(/\s+/).filter(x=>/[A-Za-zÀ-ú]{2}/.test(x));if(T.length<80)return{ok:true};const longos=T.filter(x=>x.replace(/[^A-Za-zÀ-ú]/g,"").length>=22).length/T.length;const med=T.reduce((s,x)=>s+x.length,0)/T.length;
  return(longos>0.03||med>11)?{ok:false,motivo:`Palavras coladas: ${(longos*100).toFixed(0)}% dos termos têm 22 letras ou mais, média de ${med.toFixed(1)} letras. A camada de texto do PDF (digitalização antiga) não traz os espaços.`}:{ok:true}}
-const tituloValido=s=>{const l=(s.match(/[A-Za-zÀ-ú]/g)||[]).length;if(s.length>110||l<4||l/s.length<0.6)return false;const w=s.split(/\s+/);if(!w.some(x=>x.replace(/[^A-Za-zÀ-ú]/g,"").length>=4))return false;if(w.some(x=>x.length>24))return false;if(/^(?:[A-Za-zÀ-ú]\s){3,}/.test(s))return false;if(!/^[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(s))return false;if(/[,;]$/.test(s))return false;return true};
+const tituloValido=s=>{const l=(s.match(/[A-Za-zÀ-ú]/g)||[]).length;if(s.length>110||l<4||l/s.length<0.6)return false;const w=s.split(/\s+/);if(!w.some(x=>x.replace(/[^A-Za-zÀ-ú]/g,"").length>=4))return false;if(w.some(x=>x.length>24))return false;if(/^(?:[A-Za-zÀ-ú]\s){3,}/.test(s))return false;if(!/^[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(s))return false;if(/[,;]$/.test(s))return false;if(w.length>14||(w.length>=7&&/[.!?]$/.test(s)))return false;return true};
 function indiceMd(t){const out=[];const vistos=new Set();
  const SEC=/^(abstract|resumo|introduction|introdução|introducao|background|methods?|métodos?|metodologia|materials and methods|results?|resultados|discussion|discussão|discussao|conclusions?|conclusão|conclusões|limitations|limitações|references|referências)\s*:?$/i;
  const re=/^(?:(#{1,4})\s+(.+)|((?:table|tabela|figure|figura|fig\.)\s*\d+[.:]?.{0,90})|(.{3,40}))$/gim;let m;
@@ -1051,7 +1052,7 @@ function coletar(){
 function setTema(t){document.documentElement.dataset.tema=t;$("tema").textContent=t==="escuro"?"☾":"☀";try{localStorage.setItem("mesa-tema",t)}catch(e){}}
 (async function init(){
  let t="claro";try{t=localStorage.getItem("mesa-tema")||(matchMedia("(prefers-color-scheme:dark)").matches?"escuro":"claro")}catch(e){}
- setTema(t);await mdLoad();render();$("salvo").textContent="";
+ setTema(t);await mdLoad();atualizarOcc();render();$("salvo").textContent="";
 })();
 </script>
 </body>
