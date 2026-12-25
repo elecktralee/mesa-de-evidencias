@@ -636,7 +636,7 @@ function e2(){
  <div class="row"><button data-act="aplicar-ia" data-id="${r.id}">Aplicar à ficha o que a IA concluiu</button></div></details></details>`}).join("")}</ul>`;
 }
 
-function refCsv(r){const g=r.verif?.reg||{};return{titulo:g.titulo||r.title,autor:g.autor||autoresRef(r)||r.surname,ano:g.ano||r.year,revista:g.revista||"",doi:g.doi||r.doi||""}}
+function refCsv(r){const g=r.verif?.reg||{};const a=apaRef(r);return{titulo:g.titulo||a.tit||r.title,autor:a.aut||g.autor||autoresRef(r)||r.surname,ano:g.ano||a.ano||r.year,revista:g.revista||a.jn||"",doi:g.doi||r.doi||""}}
 function vazioMantidas(){const v=S.refs.filter(r=>verOk(r)&&!r.campo?.retratado).length;return `<div class="row">${v?`<button class="primary" data-act="manter-verificadas">Manter as ${v} verificadas (sem retratadas)</button>`:""}<button data-act="ir-nucleo">Ir ao Núcleo para decidir uma a uma</button></div>`}
 function e3(){
  const m=S.refs.filter(r=>r.keep===true);
@@ -666,7 +666,22 @@ function autoresRef(r){if(!r)return "";const raw=(r.raw||"").trim();const i=raw.
 const nomeMd=r=>{const g=r.verif?.reg||{};const au=(autoresRef(r)||"artigo").replace(/[^A-Za-zÀ-ú0-9 ]/g,"").trim().replace(/\s+/g," ");const ti=(g.titulo||tituloDe(r.raw)).replace(/[^A-Za-zÀ-ú0-9 ]/g,"").trim().split(/\s+/).slice(0,6).join(" ");return `${au} ${r.year||"sd"} ${ti}.md`};
 function mdObsidian(r){const g=r.verif?.reg||{};const y=v=>JSON.stringify(String(v||""));const idx=indiceMd(MD[r.id]);const hl=S.hl[r.id]||[];
  return `---\ntitulo: ${y(g.titulo||tituloDe(r.raw))}\nautores: ${y(autoresRef(r))}\nano: ${y(r.year)}\ndoi: ${y(g.doi||r.doi)}\nreferencia: ${y(r.raw)}\norigem: Mesa de Evidências\n---\n\n## Índice\n\n${idx.map(i=>`- ${i.titulo||i.tit||""} (p. ${i.pagina||"?"})`).join("\n")||"- (sem itens)"}\n\n## Destaques\n\n${hl.map(h=>`> ${h.trecho}\n\n${h.motivo||"Destaque"} · p. ${h.pagina}${h.nota?" · "+h.nota:""}`).join("\n\n")||"(nenhum)"}\n\n## Texto\n\n${MD[r.id]}\n`}
-function rotuloOc(o){const r=S.refs.find(x=>o.refIds.includes(x.id));const f=(o.frase||"").replace(/\s+/g," ").trim();const nome=r&&autoresRef(r)?`${autoresRef(r)} (${r.year||"s.d."})`:o.raw;const alvo=(o.raw||"").toLowerCase().replace(/^\(|\)$/g,"").split(/[;,]/)[0].trim();const i=alvo?f.toLowerCase().indexOf(alvo):-1;let a=i>90?i-90:0;if(a){const sp=f.indexOf(" ",a);if(sp>0&&sp<i)a=sp+1}let e=Math.min(f.length,a+220);if(e<f.length){const sp=f.lastIndexOf(" ",e);if(sp>a+120)e=sp}const t=f.slice(a,e);return `<span class="soft small">p. ${esc(o.pagina)}</span> “${a?"…":""}${esc(t)}${e<f.length?"…":""}” — <b>${esc(nome)}</b>`}
+function apaRef(r){if(!r)return{txt:"",md:"",html:"",aut:"",ano:""};const g=r.verif?.reg||{};
+ let raw=String(r.raw||"").replace(/\s+/g," ").replace(/\s+([,.;:])/g,"$1").trim();
+ const doi=g.doi||r.doi||"";raw=raw.replace(/\s*https?:\/\/(?:dx\.)?doi\.org\/\S+/ig,"").replace(/\s*doi:\s*\S+/ig,"").trim().replace(/\.$/,"");
+ const m=raw.match(/^(.+?)\s*\(((?:19|20)\d{2}[a-z]?|s\.d\.)\)\.?\s*(.*)$/);
+ if(!m){const t=raw+"."+(doi?" https://doi.org/"+doi:"");return{txt:t,md:t,html:esc(t),aut:autoresRef(r),ano:r.year||""}}
+ let aut=m[1].trim().replace(/[,\s]+$/,"");if(/[A-ZÁÉÍÓÚ]$/.test(aut))aut+=".";aut=aut.replace(/,?\s*&\s*/g,", & ").replace(/,\s*,/g,",");
+ const ano=m[2];let resto=m[3].trim();
+ const mt=resto.match(/^(.+?[.?!])(?<!\b(?:cap|vol|ed|org|pp|n|no)\.)\s+(.*)$/i);let tit=mt?mt[1]:resto,rev=mt?mt[2]:"";
+ tit=tit.replace(/\.$/,"")+(/[?!]$/.test(tit)?"":".");
+ let rtxt="",rmd="",rhtml="",jn="";
+ if(rev&&/^(?:Em|In)\s/.test(rev)){rev=rev.replace(/\.$/,"");rtxt=rmd=rev+".";rhtml=esc(rev)+".";jn=""}else if(rev){rev=rev.replace(/\.$/,"");const mv=rev.match(/^(.*?),\s*(\d+)(\(\d+[^)]*\))?(?:,\s*(.*))?$/);
+  if(mv){jn=mv[1];const j=mv[1],v=mv[2],is=mv[3]||"",pg=mv[4]?", "+mv[4]:"";rtxt=`${j}, ${v}${is}${pg}.`;rmd=`*${j}, ${v}*${is}${pg}.`;rhtml=`<i>${esc(j)}, ${esc(v)}</i>${esc(is+pg)}.`}
+  else{jn=rev;rtxt=rev+".";rmd=`*${rev}*.`;rhtml=`<i>${esc(rev)}</i>.`}}
+ const link=doi?` https://doi.org/${doi}`:"";
+ return{txt:`${aut} (${ano}). ${tit} ${rtxt}${link}`.replace(/\s+/g," ").trim(),md:`${aut} (${ano}). ${tit} ${rmd}${link}`.replace(/\s+/g," ").trim(),html:`${esc(aut)} (${esc(ano)}). ${esc(tit)} ${rhtml}${link?` <a href="${esc("https://doi.org/"+doi)}" target="_blank" rel="noopener">${esc("https://doi.org/"+doi)}</a>`:""}`.replace(/\s+/g," ").trim(),aut,ano,tit:tit.replace(/\.$/,""),jn}}
+function rotuloOc(o){const r=S.refs.find(x=>o.refIds.includes(x.id));const f=(o.frase||"").replace(/\s+/g," ").trim();const nome=r?(()=>{const a=apaRef(r);return a.aut?`${a.aut} (${a.ano||"s.d."})`:o.raw})():o.raw;const alvo=(o.raw||"").toLowerCase().replace(/^\(|\)$/g,"").split(/[;,]/)[0].trim();const i=alvo?f.toLowerCase().indexOf(alvo):-1;let a=i>90?i-90:0;if(a){const sp=f.indexOf(" ",a);if(sp>0&&sp<i)a=sp+1}let e=Math.min(f.length,a+220);if(e<f.length){const sp=f.lastIndexOf(" ",e);if(sp>a+120)e=sp}const t=f.slice(a,e);return `<span class="soft small">p. ${esc(o.pagina)}</span> “${a?"…":""}${esc(t)}${e<f.length?"…":""}” — <b>${esc(nome)}</b>`}
 const BASES_INFO=[["CAPES, buscador de periódicos (IA)","https://www.periodicos.capes.gov.br/"],["Scopus AI","https://www.scopus.com/"],["Elicit","https://elicit.com/"],["Embase AI","https://www.embase.com/"],["Engineering Village","https://www.engineeringvillage.com/"],["LeapSpace",""],["Sci-bot",""]];
 function painelBases(r){const g=r.verif?.reg||{};const t=g.titulo||tituloDe(r.raw);
  return `<details class="modulo"><summary>Bases e IAs de busca (conferência por você)</summary>${achadosHtml(r)}<datalist id="bases-lista">${BASES_INFO.map(x=>`<option value="${esc(x[0])}">`).join("")}</datalist>
@@ -729,7 +744,7 @@ function e5(){
 }
 function trecho(o){const refs=S.refs.filter(r=>o.refIds.includes(r.id));const rr=ocRef(o);
  return `<div class="cmp"><div><b>No corpo (p. ${esc(o.pagina)}, ${esc(o.secao)})</b><div class="bloco">${esc(o.frase)}</div></div>
- <div><b>Referência como escrita</b><div class="bloco">${refs.length?esc(refs.map(r=>r.raw).join("\n")):"Citação sem referência correspondente."}</div></div>
+ <div><b>Referência (APA)</b><div class="bloco">${refs.length?refs.map(r=>apaRef(r).html).join("<br>"):"Citação sem referência correspondente."}</div></div>
  ${o.tri?`<div><b>Na fonte (${esc(rr&&temPag(MD[rr.id])?"p. "+o.tri.pagina:"sem paginação")}, ${esc(o.tri.secao)})</b><div class="bloco">${esc(o.tri.trecho)||"Nenhum trecho candidato."}</div><p class="soft small">${esc(o.tri.motivo)}</p></div>`:""}
  ${S.ia[o.id]?`<div><b>Resposta registrada ${IA}</b><div class="bloco">${esc(S.ia[o.id].texto)}</div></div>`:""}</div>`}
 
@@ -941,7 +956,7 @@ function pastaMesa(){const m=S.refs.filter(r=>r.keep===true);const A=[];const se
   A.push([dir+"metadados.json",JSON.stringify({referencia:r.raw,registro:g,achados:r.achados||[]},null,1)]);
   A.push([dir+"auditoria.md",`# Auditoria: ${autoresRef(r)} (${r.year||"s.d."})\n\n`+criterios(r,m).map(c=>`- ${c.nome}: ${c.ok===true?"atende":c.ok===false?"não":"pendente"}. ${String(c.txt).replace(/<[^>]+>/g,"")}`).join("\n")])});
  return zipar(A)}
-function expMdLista(m){return "# Referências mantidas\n\n"+m.map(r=>{const c=refCsv(r);return `- ${c.autor} (${c.ano}). ${c.titulo}. ${c.revista}.${c.doi?` https://doi.org/${c.doi}`:""}`}).join("\n")}
+function expMdLista(m){return "# Referências mantidas\n\n"+[...m].sort((a,b)=>apaRef(a).txt.localeCompare(apaRef(b).txt,"pt")).map(r=>`- ${apaRef(r).md}`).join("\n")}
 
 /* ---------- eventos ---------- */
 document.addEventListener("click",async ev=>{

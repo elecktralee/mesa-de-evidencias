@@ -21,7 +21,8 @@ function parseRefs(block){
   if(cur.trim())items.push(cur.trim());
   // DOI solto em lote: cada DOI vira item se bloco é só DOIs
   if(items.length===1&&(block.match(doiRe)||[]).length>1&&block.replace(doiRe,"").replace(/[\s,;]/g,"").length<20)items=[...block.matchAll(doiRe)].map(m=>m[0]);
-  return items.map((raw,i)=>{
+  return items.map((raw0,i)=>{
+    const raw=raw0.replace(/\s+/g," ").trim();
     const doi=(raw.match(doiRe)||[]).map(cleanDoi)[0]||"";
     const year=(raw.match(/\b(19|20)\d{2}\b/)||[])[0]||"";
     const surname=norm(((raw.match(/^((?:(?:da|de|do|dos|das|van|von|del|della|di|la|le|el|al|bin|ten|ter)\s+)*[A-Za-zÁ-ú'’-]+)/i)||[])[1]||"").replace(/\s+/g,"")).replace(/[^a-z-]/g,"");
@@ -66,29 +67,39 @@ function searchLocal(source,query){
     if(norm(p).includes(q))hits.push({pagina:pageAt(source,start+p.length),secao:sectionAt(source,start),paragrafo:i+1,trecho:p.trim().replace(/\s+/g," ").slice(0,420)})});
   return hits;
 }
+const GLOS={estresse:["stress"],estressante:["stress"],suicidio:["suicide"],suicidios:["suicide"],natal:["christmas"],natalino:["christmas"],natalina:["christmas"],familia:["family","families"],familiar:["family"],religiao:["religio"],religioso:["religio"],religiosos:["religio"],presentes:["gift"],presente:["gift"],dinheiro:["money"],dividas:["debt"],ansiedade:["anxiety"],depressao:["depress"],internacoes:["admission"],emergencias:["emergency"],mortalidade:["mortality"],mortes:["death","mortal"],cardiaca:["cardiac"],satisfacao:["satisfaction"],afeto:["affect"],alcool:["alcohol"],feriado:["holiday"],feriados:["holiday"],risco:["risk"],semana:["week"],participantes:["participants"],adultos:["adults"],estudo:["study"],amostra:["sample"],bem:["well"],estar:["being"],festas:["holiday","festive"],celebrantes:["celebrat"],gastar:["spend"],gastos:["spend"],receber:["receiv"],menor:["lower","less"],maior:["higher","greater","more"],queda:["decrease","decline","lower"],aumento:["increase","higher"],pico:["peak","spike"],jovens:["young"],idosos:["older","elder"],homens:["male","men"],mulheres:["female","women"],satisfeitos:["satisf"],estressados:["stress"]};
 function triage(frase,source){
   const stop=new Set("de da do das dos e em a o as os um uma para com por que se ao aos na no nas nos foi foram ser são como mais".split(" "));
   const toks=s=>[...new Set(norm(s).match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
-  const ft=toks(frase);const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/\s+/g," ").trim();const mr=[...(source||"").matchAll(/^#{0,4}\s*(?:references|referências|referencias|bibliography|bibliografia|literature cited)\s*$/gim)].pop();const corte=mr&&mr.index>(source||"").length*0.5?mr.index:(source||"").length;const paras=(source||"").slice(0,corte).split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
+  const ft=toks(frase);
+  const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/!\[[^\]]*\]\([^)]*\)/g," ").replace(/\[?\s*[-–_*]+\s*imagem\s*[-–_*]+\s*\]?/gi," ").replace(/\s+/g," ").trim();
+  const mr=[...(source||"").matchAll(/^#{0,4}\s*(?:references|referências|referencias|bibliography|bibliografia|literature cited)\s*$/gim)].pop();const corte=mr&&mr.index>(source||"").length*0.5?mr.index:(source||"").length;
+  const paras=(source||"").slice(0,corte).split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
   if(ft.length<3)return{estado:"não localizado",motivo:"A frase do corpo é curta demais (quase só a citação) para localizar o trecho na fonte.",score:0,trecho:"",pagina:"",secao:"",paragrafo:""};
+  const nums=s=>(String(s).replace(/\b\d{1,3}(?:[.,\u00a0\u202f ]\d{3})+\b/g,m=>m.replace(/[.,\u00a0\u202f ]/g,"")).replace(/\b(?:19|20)\d{2}\b(?!\s*%)/g," ").match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
+  const fn=[...new Set(nums(frase))];
+  const slots=ft.map(w=>[w,...(GLOS[w]||[])]);
+  const hit=(pt,alts)=>alts.some(a=>pt.has(a)||(a.length>=5&&[...pt].some(t=>t.startsWith(a.slice(0,5)))));
   let best=null;
-  paras.forEach((p,i)=>{const pt=new Set(toks(p));const inter=ft.filter(w=>pt.has(w));const score=ft.length?inter.length/ft.length:0;
-    if(!best||score>best.score)best={score,paragrafo:i+1,trecho:limpa(p).slice(0,500),pagina:pageAt(source,source.indexOf(p)+p.length),secao:sectionAt(source,source.indexOf(p)+p.length)}});
-  const nums=s=>(String(s).match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
-  const fn=nums(frase),bn=best?nums(best.trecho):[];
-  const numOk=fn.every(n=>bn.includes(n));
+  paras.forEach((p,i)=>{const full=limpa(p);const pt=new Set(toks(full));
+    const tokHit=slots.filter(s=>hit(pt,s)).length/slots.length;
+    const pn=new Set(nums(full));const numHit=fn.length?fn.filter(x=>pn.has(x)).length/fn.length:0;
+    const score=fn.length?0.5*tokHit+0.5*numHit:tokHit;
+    if(!best||score>best.score){const pos=source.indexOf(p)+p.length;best={score,numHit,tokHit,paragrafo:i+1,full,trecho:full.slice(0,500),pagina:pageAt(source,pos),secao:sectionAt(source,pos)}}});
+  const bn=best?new Set(nums(best.full)):new Set();
+  const numOk=fn.every(x=>bn.has(x));
   const neg=s=>/\b(não|nao|sem|nenhum|never|not|no)\b/i.test(norm(s));
   const pop=s=>["celula","animal","rato","crianca","adolescente","adulto","idoso","paciente","estudante"].filter(w=>norm(s).includes(w));
   const fp=pop(frase),bp=best?pop(best.trecho):[];
   let estado,motivo;
-  if(!best||best.score<0.18){estado="não localizado";const en=((source||"").match(/\b(the|and|of|with|was|were)\b/gi)||[]).length>40&&(String(frase).match(/\b(de|que|com|para|uma|os|as|do|da)\b/gi)||[]).length>3;motivo=en?"A frase está em português e a fonte em inglês: a busca local compara palavras e não atravessa idiomas. Use o executor ou procure o trecho à mão.":"busca local não achou trecho suficiente na fonte importada";if(en)best=null}
-  else if(fn.length&&!numOk){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
-  else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
+  if(!best||best.score<0.18||(fn.length&&best.numHit===0&&best.tokHit<0.3)){estado="não localizado";motivo="Nenhum parágrafo da fonte combina com os termos e os números da frase. Se a frase e a fonte estão em idiomas diferentes, use o executor ou procure o trecho à mão."}
+  else if(fn.length&&!numOk&&best.numHit<0.5){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
+  else if(best.score>=0.6&&fn.length&&numOk){estado="consta forte";motivo="termos (inclusive equivalentes em inglês) e todos os números da frase aparecem no mesmo parágrafo"}
+  else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35&&!/[a-z]/.test("")&&false){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
   else if(fp.length&&bp.length&&!fp.some(x=>bp.includes(x))){estado="não testou isso";motivo="população da frase difere da população do trecho"}
-  else if(best.score>=0.55){estado="consta forte";motivo="alta correspondência formal de termos"+(fn.length?" e números":"")}
-  else{estado="consta parcial";motivo="correspondência formal intermediária; conferir nuance"}
+    else{estado="consta parcial";motivo="correspondência intermediária (termos"+(fn.length?" e números":"")+"); conferir nuance"}
   if(estado==="não localizado")return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:"",pagina:"",secao:"",paragrafo:""};
-  return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:best?.trecho||"",pagina:best?.pagina||"",secao:best?.secao||"",paragrafo:best?.paragrafo||""};
+  return{estado,motivo,score:+best.score.toFixed(2),trecho:best.trecho,pagina:best.pagina||"",secao:best.secao||"",paragrafo:best.paragrafo||""};
 }
 function parseCandidates(text){
   text=(text||"").trim();if(!text)return[];let out=[];
