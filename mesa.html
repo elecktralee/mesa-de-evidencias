@@ -349,7 +349,7 @@ async function pdfParaMd(url,fonte){
   tc.items.forEach(it=>{if(it.str===undefined)return;const yy=Math.round(it.transform[5]);if(y!==null&&Math.abs(yy-y)>3){ls.push(lin);lin=""}y=yy;lin+=(lin&&!/\s$/.test(lin)?" ":"")+it.str});ls.push(lin);
   const par=[];let cur="";ls.forEach(l=>{l=l.trim();if(!l){if(cur)par.push(cur);cur="";return}cur+=(cur?(/-$/.test(cur)?"":" "):"")+(/-$/.test(cur)?l:l);if(/[.!?:]$/.test(l)&&l.length<70){par.push(cur);cur=""}});if(cur)par.push(cur);
   out.push(`<!-- página ${p} -->`,par.join("\n\n"))}
- const txt=out.join("\n\n");if(txt.replace(/<!--.*?-->/g,"").trim().length<400)throw new Error("PDF sem texto extraível (provável escaneado)");return txt}
+ const txt=out.join("\n\n");if(txt.replace(/<!--.*?-->/g,"").trim().length<400)throw new Error("PDF sem texto extraível (provável escaneado)");const q=qualidadeMd(txt);if(!q.ok)throw new Error("texto sem espaços entre palavras: converta com OCR na Escrivaninha");return txt}
 async function buscarTextoAberto(r){
  const T=[];r.tentativasTexto=T;
  const ok=async(txt,fonte)=>{MD[r.id]=txt;await mdPut(r.id,txt);T.push({fonte,estado:"obtido"});return"ok"};
@@ -647,11 +647,14 @@ function e3(){
  ${lista(m.map(r=>{const c=refCsv(r);return `${esc(c.autor)} (${esc(c.ano)}). ${esc(c.titulo)} ${r.cad?'<span class="est ok">exportada</span>':""}`}),"—")}`;
 }
 
+function qualidadeMd(t){const c=t.replace(/<!--[\s\S]*?-->/g,"").replace(/[#*_>|`\[\]()]/g," ");const T=c.split(/\s+/).filter(x=>/[A-Za-zÀ-ú]{2}/.test(x));if(T.length<80)return{ok:true};const longos=T.filter(x=>x.replace(/[^A-Za-zÀ-ú]/g,"").length>=22).length/T.length;const med=T.reduce((s,x)=>s+x.length,0)/T.length;
+ return(longos>0.03||med>11)?{ok:false,motivo:`Palavras coladas: ${(longos*100).toFixed(0)}% dos termos têm 22 letras ou mais, média de ${med.toFixed(1)} letras. A camada de texto do PDF (digitalização antiga) não traz os espaços.`}:{ok:true}}
+const tituloValido=s=>{const l=(s.match(/[A-Za-zÀ-ú]/g)||[]).length;if(s.length>110||l<4||l/s.length<0.6)return false;const w=s.split(/\s+/);if(!w.some(x=>x.replace(/[^A-Za-zÀ-ú]/g,"").length>=4))return false;if(w.some(x=>x.length>24))return false;if(/^(?:[A-Za-zÀ-ú]\s){3,}/.test(s))return false;if(!/^[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(s))return false;if(/[,;]$/.test(s))return false;return true};
 function indiceMd(t){const out=[];const vistos=new Set();
  const SEC=/^(abstract|resumo|introduction|introdução|introducao|background|methods?|métodos?|metodologia|materials and methods|results?|resultados|discussion|discussão|discussao|conclusions?|conclusão|conclusões|limitations|limitações|references|referências)\s*:?$/i;
  const re=/^(?:(#{1,4})\s+(.+)|((?:table|tabela|figure|figura|fig\.)\s*\d+[.:]?.{0,90})|(.{3,40}))$/gim;let m;
  while((m=re.exec(t))){let nivel,tit,tipo="seção";
-  if(m[1]){nivel=m[1].length;tit=m[2].trim();if(/^(table|tabela)\s*\d/i.test(tit))tipo="tabela";else if(/^(figure|figura|fig\.)\s*\d/i.test(tit))tipo="figura"}
+  if(m[1]){nivel=m[1].length;tit=m[2].trim();if(!/^(table|tabela|figure|figura|fig\.)\s*\d/i.test(tit)&&!tituloValido(tit))continue;if(/^(table|tabela)\s*\d/i.test(tit))tipo="tabela";else if(/^(figure|figura|fig\.)\s*\d/i.test(tit))tipo="figura"}
   else if(m[3]){nivel=3;tit=m[3].trim();tipo=/^(table|tabela)/i.test(tit)?"tabela":"figura"}
   else if(SEC.test((m[4]||"").trim())){nivel=1;tit=m[4].trim()}
   else continue;
@@ -698,7 +701,8 @@ function e4(){
  <div class="resumo"><div><b>${m.length-sem.length}</b>com texto</div><div><b>${sem.length}</b>sem texto completo</div></div>
  <div id="aviso" class="msg" role="status"></div>
  <ul class="lista">${m.map(r=>{const g=r.verif?.reg||{};const t=MD[r.id];const idx=t?indiceMd(t):[];const hl=S.hl[r.id]||[];
-  return `<details ${S.aberto===r.id||(t&&!S.aberto)?"open":""} data-ab="${r.id}"><summary>${r.n}. ${esc((g.titulo||r.raw).slice(0,80))} · <span class="est ${t?"ok":"aviso"}">${t?"com texto":"sem texto"}</span>${t?` · ${idx.length} itens no índice · ${hl.length} destaque(s)`:""}</summary>
+  return `<details ${S.aberto===r.id||(t&&!S.aberto)?"open":""} data-ab="${r.id}"><summary>${r.n}. ${esc((g.titulo||r.raw).slice(0,80))} · <span class="est ${t?(qualidadeMd(t).ok?"ok":"erro"):"aviso"}">${t?(qualidadeMd(t).ok?"com texto":"texto ruim"):"sem texto"}</span>${t?` · ${idx.length} itens no índice · ${hl.length} destaque(s)`:""}</summary>
+  ${t&&!qualidadeMd(t).ok?`<p class="msg erro"><b>Este Markdown não está confiável.</b> ${esc(qualidadeMd(t).motivo)} Índice, busca de trecho e conferência ficam prejudicados. Reconverta com OCR (Escrivaninha) e anexe de novo.</p>`:""}
   ${t?`<div class="row"><button data-act="md-obs" data-id="${r.id}">Baixar .md para Obsidian ou Zotero</button></div>`:""}
   <label for="f${r.id}">Arquivo .md deste artigo</label><input type="file" id="f${r.id}" data-md="${r.id}" accept=".md,.txt">
   ${t?`<section class="modulo"><h3>Índice</h3><p class="soft small">Mapa do artigo por seção, tabela e figura, com página. Serve para achar o trecho, não para julgá-lo.${temPag(t)?"":" Este Markdown não tem marcadores de página; as páginas aparecem como 1."}</p>${lista(idx.slice(0,60).map(i=>`${"&nbsp;".repeat((i.nivel-1)*3)}<span class="est">${esc(i.tipo)}</span> ${esc(i.titulo)} <span class="soft small">p. ${i.pagina}</span>`),"Nenhuma seção, tabela ou figura reconhecida no Markdown.")}</section>
