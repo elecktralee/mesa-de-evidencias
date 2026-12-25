@@ -8,7 +8,7 @@ function pageAt(text,pos){let page=1;const before=text.slice(0,pos);const marks=
 function sectionAt(text,pos){const before=text.slice(0,pos).split(/\n/);for(let i=before.length-1;i>=0;i--){const l=before[i].trim();const m=l.match(/^#{1,4}\s+(.+)/)||l.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú ]{2,40})$/);if(m){const t=m[1].trim();if(t.length<=90&&!/[.;:]$/.test(t)&&/^[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(t))return t}}return "sem seção detectada"}
 const ABREV=/(?:\bet al|\bp|\bpp|\bvs|\bDr|\bDra|\bProf|\bNo|\bFig|\bcf|\bex|\b[A-ZÁÉÍÓÚ])$/;
 function fimDeFrase(text,i){return /[.!?]/.test(text[i])&&/^["”)\]]*\s+["“(\[]*[A-ZÁÉÍÓÚÀÂÃÊÔÇ0-9]/.test(text.slice(i+1,i+8))&&!ABREV.test(text.slice(Math.max(0,i-8),i))}
-function sentenceAt(text,pos){let a=pos;while(a>0&&text[a-1]!=="\n"&&!fimDeFrase(text,a-1))a--;if(a>0&&text[a-1]!=="\n")a=a;let b=pos;while(b<text.length&&text[b]!=="\n"&&!fimDeFrase(text,b))b++;if(b-a>600){a=Math.max(a,pos-300);b=Math.min(b,pos+300)}return text.slice(a,Math.min(text.length,b+1)).trim().replace(/\s+/g," ")}
+function sentenceAt(text,pos){let a=pos;while(a>0&&text[a-1]!=="\n"&&!fimDeFrase(text,a-1))a--;if(a>0&&text[a-1]!=="\n")a=a;let b=pos;while(b<text.length&&text[b]!=="\n"&&!fimDeFrase(text,b))b++;if(b-a>1400){a=Math.max(a,pos-700);b=Math.min(b,pos+700)}return text.slice(a,Math.min(text.length,b+1)).trim().replace(/\s+/g," ")}
 function parseRefs(block){
   block=(block||"").trim();if(!block)return[];
   const lines=block.split(/\n/);let items=[];let cur="";
@@ -45,15 +45,50 @@ function repararTitulos(t){
   }
   return out.map(l=>{const m=l.match(/^#{1,6}\s+(.*)$/);if(!m)return l;const w=m[1].trim().split(/\s+/).length;return(w>12||/[.!?]$/.test(m[1].trim())&&!/^\d+(?:\.\d+)*\.?\s/.test(m[1].trim()))?m[1].trim():l}).join("\n");
 }
+function juntarAutorAno(t){ // a conversão separa "Schneider et al." de "(2023) [ref]": o autor (e o resto da linha da tabela) volta para junto do ano
+  const P=String(t||"").split(/\n\s*\n/);
+  for(let i=1;i<P.length;i++){
+    if(!/^\s*\(\s*(?:19|20)\d{2}[a-z]?\)\s*\[ref\]/.test(P[i]))continue;
+    let k=i-1;while(k>=0&&!P[k].trim())k--;if(k<0)continue;
+    const linhas=P[k].trim().split("\n");const ult=linhas.pop().replace(/^\s*\|\s*/,"").replace(/\|/g," ");
+    const m=ult.match(/^([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+(?:\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+|\s+et al\.)?)\s*(.*)$/);
+    if(!m)continue;
+    P[k]=linhas.join("\n");P[i]=m[1]+" "+P[i].replace(/^\s+/,"").trim()+" "+m[2];
+  }
+  return P.filter(p=>p.trim()).join("\n\n");
+}
+const partirFrases=txt=>{const out=[];let a=0;for(let i=0;i<txt.length;i++)if(fimDeFrase(txt,i)){out.push(txt.slice(a,i+1).trim());a=i+1}if(a<txt.length)out.push(txt.slice(a).trim());return out.filter(Boolean)};
+function segmentoAlvo(frase,raw){ // frase com mais de uma citação: avalia só a oração (entre ";") que contém esta citação
+  const cit=(frase.match(/\(\s*(?:[^()]{0,60},\s*)?(?:19|20)\d{2}[a-z]?\)/g)||[]).length;
+  if(cit<2)return"";
+  const partes=frase.split(/;\s+/);const p=partes.find(x=>x.includes(raw));
+  return p&&p.length<frase.length&&p.length>=40?p.trim():"";
+}
+function janelaSentencas(par,nota,max){ // trecho da fonte sempre em frases inteiras: a de melhor correspondência, com vizinhas enquanto couber
+  const fr=partirFrases(par);if(fr.length<=1)return par.trim();
+  let bi=0,bs=-1;fr.forEach((f,i)=>{const s=nota(f);if(s>bs){bs=s;bi=i}});
+  let a=bi,b=bi,len=fr[bi].length;
+  while(true){let moveu=false;
+    if(a>0&&len+fr[a-1].length+1<=max){a--;len+=fr[a].length+1;moveu=true}
+    if(b<fr.length-1&&len+fr[b+1].length+1<=max){b++;len+=fr[b].length+1;moveu=true}
+    if(!moveu)break}
+  return fr.slice(a,b+1).join(" ");
+}
 function parseDocument(text){
-  text=repararTitulos(text||"");
+  text=juntarAutorAno(repararTitulos(text||""));
   const m=text.match(/\n\s*(?:#{1,4}\s*)?(referências|referencias|references|bibliografia|bibliography)\s*\n/i);
   let body=text,refsBlock="";
   if(m){body=text.slice(0,m.index);refsBlock=text.slice(m.index+m[0].length)}
   else if((text.match(doiRe)||[]).length&&text.length<4000){refsBlock=text;body=""}
   const refs=parseRefs(refsBlock);const occ=[];
   const acha=(sn,ano)=>{let r=refs.find(x=>x.surname===sn&&x.year===ano);if(r)return r;const c=refs.filter(x=>x.year===ano&&new RegExp("\\b"+sn+"\\b").test(norm((x.raw||"").split(/\(\s*(?:19|20)\d{2}/)[0])));return c.length===1?c[0]:null};
-  const push=(raw,pos,refIds,tipo)=>{occ.push({id:"occ-"+(occ.length+1),raw,tipo,refIds,pagina:pageAt(body,pos),secao:sectionAt(body,pos),frase:sentenceAt(body,pos)})};
+  const linhaTabela=(pos,raw)=>{ // citação no início de uma linha de tabela exportada: "Autor (ano) [ref] células…" + parágrafo seguinte com o resto da linha
+    const a=body.lastIndexOf("\n\n",pos)+2||0;let b=body.indexOf("\n\n",pos);if(b<0)b=body.length;
+    const par=body.slice(a,b);if(!/^\s*[^\n]{0,80}?\(\s*(?:19|20)\d{2}[a-z]?\)\s*\[ref\]/.test(par))return null;
+    let resto=par;let c=b+2,nx=body.slice(c,(body.indexOf("\n\n",c)<0?body.length:body.indexOf("\n\n",c)));
+    if(nx&&!/\[ref\]/.test(nx)&&!/^\s*(<!--|#)/.test(nx))resto+=" "+nx;
+    return resto.replace(/^[^\n]{0,80}?\(\s*(?:19|20)\d{2}[a-z]?\)\s*\[ref\]\s*/,"").replace(/\s+/g," ").trim()};
+  const push=(raw,pos,refIds,tipo)=>{const lt=linhaTabela(pos,raw);const o={id:"occ-"+(occ.length+1),raw,tipo,refIds,pos,pagina:pageAt(body,pos),secao:sectionAt(body,pos),frase:lt||sentenceAt(body,pos)};if(lt)o.tabela=true;else{const al=segmentoAlvo(o.frase,raw);if(al)o.alvo=al}occ.push(o)};
   for(const mm of body.matchAll(/\[(\d+(?:\s*[-,–]\s*\d+)*)\]/g)){
     let ids=[];for(const part of mm[1].split(",")){const r=part.trim().match(/^(\d+)\s*[-–]\s*(\d+)$/);if(r){for(let k=+r[1];k<=+r[2];k++)ids.push(k)}else if(/^\d+$/.test(part.trim()))ids.push(+part.trim())}
     push(mm[0],mm.index,ids.map(n=>refs[n-1]?.id).filter(Boolean),"numerica");
@@ -64,11 +99,11 @@ function parseDocument(text){
     const sn=norm(mm[1]).replace(/\s+/g,"");const ref=acha(sn,mm[2]);
     push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
   }
-  for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
+  for(const mm of body.matchAll(/\b([A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)(?:\s+et al\.|\s*&\s*[A-ZÁÉÍÓÚ][A-Za-zÁ-ú'’-]+)?\s+\(((?:19|20)\d{2})[a-z]?\)/g)){
     if(body[mm.index-1]==="(")continue;const sn=norm(mm[1]);const ref=acha(sn,mm[2]);
     push(mm[0],mm.index,ref?[ref.id]:[],"autor-ano");
   }
-  occ.sort((a,b)=>a.frase.length-b.frase.length); // stable-ish; ids reassigned below by appearance in frase not critical
+  occ.sort((a,b)=>a.pos-b.pos); // ordem de aparição no texto
   const cited=new Set(occ.flatMap(o=>o.refIds));
   const seen=new Map();const dups=[];
   for(const r of refs){const k=r.doi||norm(r.title).slice(0,80);if(k&&seen.has(k))dups.push({a:seen.get(k),b:r.id,chave:k});else if(k)seen.set(k,r.id)}
@@ -101,7 +136,9 @@ function triage(frase,source){
     const tokHit=slots.filter(s=>hit(pt,s)).length/slots.length;
     const pn=new Set(nums(full));const numHit=fn.length?fn.filter(x=>pn.has(x)).length/fn.length:0;
     const score=fn.length?0.5*tokHit+0.5*numHit:tokHit;
-    if(!best||score>best.score){const pos=source.indexOf(p)+p.length;best={score,numHit,tokHit,paragrafo:i+1,full,trecho:full.slice(0,500),pagina:pageAt(source,pos),secao:sectionAt(source,pos)}}});
+    if(!best||score>best.score){const pos=source.indexOf(p)+p.length;
+      const nota=f=>{const st=new Set(toks(f));const th=slots.filter(s=>hit(st,s)).length/slots.length;const sn=new Set(nums(f));const nh=fn.length?fn.filter(x=>sn.has(x)).length/fn.length:0;return fn.length?0.5*th+0.5*nh:th};
+      best={score,numHit,tokHit,paragrafo:i+1,full,trecho:janelaSentencas(full,nota,900),pagina:pageAt(source,pos),secao:sectionAt(source,pos)}}});
   const bn=best?new Set(nums(best.full)):new Set();
   const numOk=fn.every(x=>bn.has(x));
   const neg=s=>/\b(não|nao|sem|nenhum|never|not|no)\b/i.test(norm(s));
@@ -116,6 +153,23 @@ function triage(frase,source){
     else{estado="consta parcial";motivo="correspondência intermediária (termos"+(fn.length?" e números":"")+"); conferir nuance"}
   if(estado==="não localizado")return{estado,motivo,score:best?+best.score.toFixed(2):0,trecho:"",pagina:"",secao:"",paragrafo:""};
   return{estado,motivo,score:+best.score.toFixed(2),trecho:best.trecho,pagina:best.pagina||"",secao:best.secao||"",paragrafo:best.paragrafo||""};
+}
+function confereFonte(ref,md){ // a fonte anexada é mesmo o artigo da referência? título, DOI, primeiro autor e ano no começo do arquivo
+  const txt=String(md||"").replace(/<!--[\s\S]*?-->/g," ");const head=norm(txt.slice(0,6000)).replace(/\s+/g," ");const todo=norm(txt);
+  const stop=new Set("de da do das dos e em a o as os um uma para com por que se the of and for with from into that this are was were been their its not".split(" "));
+  const sinais=[],faltas=[];let forte=false;
+  const doi=(ref.doi||"").toLowerCase().replace(/[.,;]+$/,"");
+  if(doi){if(todo.includes(norm(doi))){sinais.push("DOI igual");forte=true}else faltas.push("DOI da referência não aparece no arquivo")}
+  const tt=[...new Set(norm(ref.tit||"").match(/[a-z]{4,}/g)||[])].filter(w=>!stop.has(w));
+  let tf=0;if(tt.length>=3){tf=tt.filter(w=>head.includes(w)).length/tt.length;if(tf>=0.7){sinais.push("título bate ("+Math.round(tf*100)+"% das palavras)")}else faltas.push("título bate pouco ("+Math.round(tf*100)+"% das palavras)")}
+  const sn=norm(ref.sobrenome||"").replace(/\s+/g,"");const temAut=sn&&head.replace(/\s+/g,"").includes(sn);
+  if(sn){temAut?sinais.push("primeiro autor presente"):faltas.push("primeiro autor ("+ref.sobrenome+") não aparece no começo")}
+  const temAno=ref.ano&&head.includes(String(ref.ano));if(ref.ano){temAno?sinais.push("ano presente"):faltas.push("ano "+ref.ano+" não aparece no começo")}
+  let estado;
+  if(forte||(tf>=0.7&&temAut))estado="confere";
+  else if((tf>=0.5&&(temAut||temAno))||(tf>=0.4&&temAut)||(temAut&&temAno))estado="provável";
+  else estado=((tt.length<3&&!doi&&!sn)||head.length<400)?"sem dados":"não confere";
+  return{estado,sinais,faltas};
 }
 function parseCandidates(text){
   text=(text||"").trim();if(!text)return[];let out=[];
