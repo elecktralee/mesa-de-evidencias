@@ -743,9 +743,9 @@ function e5(){
  <ul class="lista">${S.occ.map(o=>{const r=ocRef(o);return `<details><summary>${rotuloOc(o)} · ${o.tri?`<span class="est ${o.tri.estado==="consta forte"?"ok":"aviso"}">${esc(o.tri.estado)}</span>`:r?"aguardando triagem":"sem fonte local"}</summary>${trecho(o)}</details>`}).join("")}</ul>`;
 }
 function trecho(o){const refs=S.refs.filter(r=>o.refIds.includes(r.id));const rr=ocRef(o);
- return `<div class="cmp"><div><b>No corpo (p. ${esc(o.pagina)}, ${esc(o.secao)})</b><div class="bloco">${esc(o.frase)}</div></div>
+ return `<div class="cmp"><div><b>No corpo (p. ${esc(o.pagina)}${o.secao?", "+esc(o.secao):""}${o.tabela?"; linha de tabela, colunas misturadas pela conversão":""})</b><div class="bloco">${esc(o.frase)}</div></div>
  <div><b>Referência (APA)</b><div class="bloco">${refs.length?refs.map(r=>apaRef(r).html).join("<br>"):"Citação sem referência correspondente."}</div></div>
- ${o.tri?`<div><b>Na fonte (${esc(rr&&temPag(MD[rr.id])?"p. "+o.tri.pagina:"sem paginação")}, ${esc(o.tri.secao)})</b><div class="bloco">${esc(o.tri.trecho)||"Nenhum trecho candidato."}</div><p class="soft small">${esc(o.tri.motivo)}</p></div>`:""}
+ ${o.tri?`<div><b>Na fonte${o.tri.trecho?` (${esc(rr&&temPag(MD[rr.id])&&o.tri.pagina?"p. "+o.tri.pagina:"sem paginação")}${o.tri.secao?", "+esc(o.tri.secao):""})`:""}</b><div class="bloco">${esc(o.tri.trecho)||"Nenhum trecho candidato."}</div><p class="soft small">${esc(o.tri.motivo)}</p></div>`:""}
  ${S.ia[o.id]?`<div><b>Resposta registrada ${IA}</b><div class="bloco">${esc(S.ia[o.id].texto)}</div></div>`:""}</div>`}
 
 const dif=o=>!!(o.tri&&o.tri.estado!=="consta forte")||(!ocRef(o)&&o.refIds.length>0);
