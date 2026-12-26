@@ -125,20 +125,22 @@ function triage(frase,source){
   const ft=toks(frase);
   const limpa=p=>p.replace(/<!--[\s\S]*?-->/g," ").replace(/!\[[^\]]*\]\([^)]*\)/g," ").replace(/\[?\s*[-–_*]+\s*imagem\s*[-–_*]+\s*\]?/gi," ").replace(/\s+/g," ").trim();
   const mr=[...(source||"").matchAll(/^#{0,4}\s*(?:references|referências|referencias|bibliography|bibliografia|literature cited)\s*$/gim)].pop();const corte=mr&&mr.index>(source||"").length*0.5?mr.index:(source||"").length;
-  const paras=(source||"").slice(0,corte).split(/\n\s*\n/).filter(p=>limpa(p).length>=30);
+  const rawP=(source||"").slice(0,corte).split(/\n\s*\n/);const paras=[];let run=[];
+  const flush=()=>{if(run.length>=4){let cur=[],len=0;for(const q of run){cur.push(q);len+=limpa(q).length+1;if(len>1800){paras.push({txt:cur.join("\n\n"),tab:true,ini:cur[0]});cur=cur.slice(-4);len=cur.reduce((s,x)=>s+limpa(x).length+1,0)}}if(cur.length>4||!paras.length||!paras[paras.length-1].tab)paras.push({txt:cur.join("\n\n"),tab:true,ini:cur[0]})}else run.forEach(q=>{if(limpa(q).length>=30)paras.push({txt:q,ini:q})});run=[]};
+  for(const q of rawP){const L=limpa(q).length;if(!L)continue;if(L<160)run.push(q);else{flush();paras.push({txt:q,ini:q})}}flush();
   if(ft.length<3)return{estado:"não localizado",motivo:"A frase do corpo é curta demais (quase só a citação) para localizar o trecho na fonte.",score:0,trecho:"",pagina:"",secao:"",paragrafo:""};
   const nums=s=>(String(s).replace(/\b\d{1,3}(?:[.,\u00a0\u202f ]\d{3})+\b/g,m=>m.replace(/[.,\u00a0\u202f ]/g,"")).replace(/\b(?:19|20)\d{2}\b(?!\s*%)/g," ").match(/\d+(?:[.,]\d+)?/g)||[]).map(x=>x.replace(",","."));
   const fn=[...new Set(nums(frase))];
   const slots=ft.map(w=>[w,...(GLOS[w]||[])]);
   const hit=(pt,alts)=>alts.some(a=>pt.has(a)||(a.length>=5&&[...pt].some(t=>t.startsWith(a.slice(0,5)))));
   let best=null;
-  paras.forEach((p,i)=>{const full=limpa(p);const pt=new Set(toks(full));
+  paras.forEach((po,i)=>{const p=po.txt;const full=limpa(p);const pt=new Set(toks(full));
     const tokHit=slots.filter(s=>hit(pt,s)).length/slots.length;
     const pn=new Set(nums(full));const numHit=fn.length?fn.filter(x=>pn.has(x)).length/fn.length:0;
     const score=fn.length?0.5*tokHit+0.5*numHit:tokHit;
-    if(!best||score>best.score){const pos=source.indexOf(p)+p.length;
+    if(!best||score>best.score){const pos=source.indexOf(po.ini)+po.ini.length;
       const nota=f=>{const st=new Set(toks(f));const th=slots.filter(s=>hit(st,s)).length/slots.length;const sn=new Set(nums(f));const nh=fn.length?fn.filter(x=>sn.has(x)).length/fn.length:0;return fn.length?0.5*th+0.5*nh:th};
-      best={score,numHit,tokHit,paragrafo:i+1,full,trecho:janelaSentencas(full,nota,900),pagina:pageAt(source,pos),secao:sectionAt(source,pos)}}});
+      best={score,numHit,tokHit,paragrafo:i+1,full,tab:!!po.tab,trecho:po.tab?full:janelaSentencas(full,nota,900),pagina:pageAt(source,pos),secao:sectionAt(source,pos)}}});
   const bn=best?new Set(nums(best.full)):new Set();
   const numOk=fn.every(x=>bn.has(x));
   const neg=s=>/\b(não|nao|sem|nenhum|never|not|no)\b/i.test(norm(s));
@@ -147,6 +149,7 @@ function triage(frase,source){
   let estado,motivo;
   if(!best||best.score<0.18||(fn.length&&best.numHit===0&&best.tokHit<0.3)){estado="não localizado";motivo="Nenhum parágrafo da fonte combina com os termos e os números da frase. Se a frase e a fonte estão em idiomas diferentes, use o executor ou procure o trecho à mão."}
   else if(fn.length&&!numOk&&best.numHit<0.5){estado="consta diferente";motivo="número da frase não bate com o trecho candidato"}
+  else if(best.tab&&best.score>=0.6&&fn.length&&numOk){estado="consta parcial";motivo="termos e números da frase aparecem juntos numa tabela cujas colunas a conversão separou; confira o alinhamento entre cada item e seu número"}
   else if(best.score>=0.6&&fn.length&&numOk){estado="consta forte";motivo="termos (inclusive equivalentes em inglês) e todos os números da frase aparecem no mesmo parágrafo"}
   else if(neg(frase)!==neg(best.trecho)&&best.score>=0.35&&!/[a-z]/.test("")&&false){estado="consta diferente";motivo="negação diverge entre frase e trecho"}
   else if(fp.length&&bp.length&&!fp.some(x=>bp.includes(x))){estado="não testou isso";motivo="população da frase difere da população do trecho"}

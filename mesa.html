@@ -327,14 +327,25 @@ async function dadosTodos(){
  verificando=false;prog=`Dados do campo: ${alvo.length} consultados.`;salvar();render();
 }
 function quartil(v,arr){const a=arr.filter(x=>x!=null).sort((x,y)=>x-y);return a.length>=4&&v!=null&&v>=a[Math.floor(a.length*0.75)]}
+const TIPOS_FONTE=[["artigo","Artigo revisado por pares"],["comunicado","Comunicado de imprensa"],["institucional","Relatório ou pesquisa institucional"],["repositorio","Repositório ou conjunto de dados"],["preprint","Preprint"],["livro","Livro ou capítulo"],["outro","Outro (página da web, notícia)"]];
+function tipoFonte(r){const raw=r.raw||"";const M=r.man||{};
+ if(M.tipo&&M.tipo!=="auto"){const t=TIPOS_FONTE.find(x=>x[0]===M.tipo);if(t)return{k:t[0],rotulo:t[1],por:"definido por você"}}
+ const g=r.verif?.reg||{},rev=(r.campo?.revista?.nome||g.revista||"");const url=((raw+" "+(M.url||"")).match(/https?:\/\/\S+/)||[""])[0];
+ if(/\/(news|press|newsroom|releases?|noticias?|imprensa)\b/i.test(url)||/press release|comunicado de imprensa|newsroom/i.test(raw))return{k:"comunicado",rotulo:"Comunicado de imprensa",por:"endereço ou texto da referência"};
+ if(/arxiv|biorxiv|medrxiv|ssrn|preprint|osf\.io/i.test(raw+rev))return{k:"preprint",rotulo:"Preprint",por:"servidor de preprints"};
+ const a=apaRef(r).aut||"";const org=a&&!/,\s*[A-ZÁÉÍÓÚ]\./.test(a);
+ if(org&&!(r.doi||g.doi)&&/poll|survey|stress in america|harris|relat[óo]rio|report|statistics|barômetro/i.test(raw))return{k:"institucional",rotulo:"Relatório ou pesquisa institucional",por:"autor institucional, sem DOI, descrito como pesquisa ou relatório"};
+ if(/psycextra|dataset|repositor|zenodo|figshare/i.test(rev)&&!(r.doi||g.doi))return{k:"repositorio",rotulo:"Repositório ou conjunto de dados",por:"o registro achado é do repositório “"+rev+"”, não de um periódico"};
+ return{k:"artigo",rotulo:"Artigo revisado por pares",por:""}}
 function marcas(r,base){const g=r.verif?.reg||{},c=r.campo||{};const M=[];
- if(r.seminal==="confirmado")M.push(["seminal","seminal (com prova)"]);
+ const na=tipoFonte(r).k!=="artigo";
+ if(!na&&r.seminal==="confirmado")M.push(["seminal","seminal (com prova)"]);
  if(g.ano&&+g.ano>=anoAtual-4)M.push(["novo",`recente (${anoAtual-4} a ${anoAtual})`]);
- if(c.citacoes!=null&&quartil(c.citacoes,base.map(x=>x.campo?.citacoes)))M.push(["cit","entre os mais citados do texto"]);
- if(c.revista?.impacto!=null&&quartil(c.revista.impacto,base.map(x=>x.campo?.revista?.impacto)))M.push(["fi","revista de maior impacto do texto"]);
+ if(!na&&c.citacoes!=null&&quartil(c.citacoes,base.map(x=>x.campo?.citacoes)))M.push(["cit","entre os mais citados do texto"]);
+ if(!na&&c.revista?.impacto!=null&&quartil(c.revista.impacto,base.map(x=>x.campo?.revista?.impacto)))M.push(["fi","revista de maior impacto do texto"]);
  return M}
 const COR_MARCA={seminal:"#2f7fd8",novo:"#e8693a",cit:"#1faa7a",fi:"#16346b"};const COR_CLARA={seminal:"#b8d4f3",novo:"#f9cbb9",cit:"#b0e3d2",fi:"#aab6c8"};
-function chipsMarcas(r,base){return marcas(r,base).map(([k,t])=>`<span class="est" style="border-color:${COR_MARCA[k]};color:${COR_MARCA[k]}">● ${esc(t)}</span>`).join(" ")}
+function chipsMarcas(r,base){const tp=tipoFonte(r);return (tp.k!=="artigo"?`<span class="est aviso">${esc(tp.rotulo)}</span> `:"")+marcas(r,base).map(([k,t])=>`<span class="est" style="border-color:${COR_MARCA[k]};color:${COR_MARCA[k]}">● ${esc(t)}</span>`).join(" ")}
 function acaoBuscar(r,t){return `<button data-act="dados-um" data-id="${r.id}">${esc(t||"Buscar agora")}</button>`}
 function linksCitantes(r){const g=r.verif?.reg||{},q=encodeURIComponent(g.titulo||tituloDe(r.raw)),d=g.doi||r.doi;return `<a href="https://scholar.google.com/scholar?q=${q}" target="_blank" rel="noopener">Google Acadêmico (citado por)</a> · <a href="https://www.semanticscholar.org/search?q=${q}" target="_blank" rel="noopener">Semantic Scholar</a>${d?` · <a href="https://openalex.org/works?filter=cites:${encodeURIComponent("doi:"+d)}" target="_blank" rel="noopener">OpenAlex</a>`:""}`}
 function criterios(r,base){r={...r,sust:r.sust||achSust(r)};const g=r.verif?.reg||{},c=campoEf(r);const idade=g.ano?anoAtual-g.ano:null;const C=[];
@@ -369,10 +380,16 @@ function criterios(r,base){r={...r,sust:r.sust||achSust(r)};const g=r.verif?.reg
  if(r.sust)C.push({k:"sust",nome:"Sustentação no campo",peso:false,ok:r.sust==="não sei"?null:r.sust==="vários grupos",txt:r.sust==="vários grupos"?"Sustentado por vários grupos.":r.sust==="isolado"?"Achado isolado.":"Não sei.",de:"IA ✦ conferida por você"});
  else if(sp)C.push({k:"sust",nome:"Sustentação no campo",peso:false,ok:sp.total<3?false:(sp.revistas>=3&&(sp.paises==null||sp.paises>=3)?true:null),txt:`${sp.total} trabalhos citam este, em ${sp.revistas} revistas${sp.paises!=null?` e ${sp.paises} países`:""}. ${sp.total<3?"Poucos citantes: achado pouco retomado.":sp.revistas>=3&&(sp.paises==null||sp.paises>=3)?"Retomado por vários grupos.":"Retomado por poucos grupos."} Indicador, não prova de replicação.`,de:"Mesa, OpenAlex"});
  else C.push({k:"sust",nome:"Sustentação no campo",peso:false,ok:null,txt:c&&!c.erro?"Nenhuma fonte aberta (OpenAlex, Semantic Scholar) trouxe a lista de citantes. Procure à mão ou peça à IA ✦ (bloco abaixo).":"Ainda não buscado: a Mesa conta em quantas revistas e países aparecem os trabalhos que citam este.",de:"Mesa, citantes",acao:c&&!c.erro?acaoBuscar(r,"Buscar de novo")+" À mão: "+linksCitantes(r):acaoBuscar(r)});
+ const tp=tipoFonte(r);
+ if(tp.k!=="artigo"){const NA=({seminal:"Seminal só se aplica a trabalhos científicos.",cit:"Contagem de citações de periódicos não mede a qualidade desta fonte.",fi:"Não é um periódico: fator de impacto e quartil não se aplicam."});
+  C.forEach((x,i)=>{if(NA[x.k])C[i]={...x,ok:null,peso:false,na:true,txt:"Não se aplica a este tipo de fonte. "+NA[x.k],acao:"",link:null,de:"Mesa, tipo de fonte"}});
+  C.unshift({k:"tipo",nome:"Revisão por pares",peso:false,ok:tp.k==="preprint"?null:false,txt:`${tp.rotulo}: não passou por revisão por pares (${tp.por||"classificação da Mesa"}). Serve como fonte de dado descritivo, com ressalva; para afirmação causal ou de mecanismo, prefira artigo revisado por pares.`,de:"Mesa, tipo de fonte"});
+  C.push({k:"metodo",nome:"Metodologia e dados abertos",peso:false,ok:null,txt:"Confira se a fonte publica método, amostra, margem de erro e os dados (por exemplo, o questionário e as tabelas). Se publica, anexe também esse arquivo.",de:"Você",link:null})}
  return C}
 function sugestaoNucleo(r,base){const C=criterios(r,base);const ret=C.find(x=>x.k==="retr");
  if(ret.alerta)return"Sugestão da Mesa: descartar ou conferir antes de manter (retratação ou correção).";
  if(!verOk(r))return"Sugestão da Mesa: decidir com atenção (sem confirmação externa da referência).";
+ const tp=tipoFonte(r);if(tp.k!=="artigo")return`Sugestão da Mesa: manter só como fonte de dado descritivo, com ressalva (${tp.rotulo.toLowerCase()}, sem revisão por pares). Os critérios de artigo não se aplicam. Confira se a fonte publica método e dados, e para afirmações causais busque artigo revisado por pares.`;
  const at=C.filter(x=>x.peso&&x.ok===true).map(x=>x.nome.toLowerCase());
  if(at.length)return`Sugestão da Mesa: manter. Atende a ${at.length} critério(s): ${at.join(", ")}. Nenhum critério é obrigatório sozinho.`;
  const pend=C.filter(x=>x.peso&&x.ok===null).length;
@@ -381,6 +398,8 @@ function manHtml(r){const M=r.man||{};const v=k=>esc(M[k]??"");
  return `<details id="man-${r.id}" ${S.compl===r.id?"open":""}><summary>Completar à mão o que falta (citações, revista, retratação)</summary>
  <p class="soft small">Para o que você achou em Google Acadêmico, Scopus, Scimago, CAPES e outras bases. O que você informar vale no lugar do dado da Mesa, aparece como “seu dado” nos critérios e entra no relatório. Campo em branco não muda nada.</p>
  <label for="mb${r.id}">Onde você viu</label><input id="mb${r.id}" list="bases-lista" value="${v("base")}" placeholder="ex.: Google Acadêmico, Scopus, Scimago">
+ <label for="mtp${r.id}">Tipo de fonte (a Mesa classificou como: ${esc(tipoFonte(r).rotulo)})</label><select id="mtp${r.id}"><option value="auto">deixar a Mesa classificar</option>${TIPOS_FONTE.map(([k,t])=>`<option value="${k}" ${M.tipo===k?"selected":""}>${esc(t)}</option>`).join("")}</select>
+ <label for="mu${r.id}">Endereço da fonte (opcional)</label><input id="mu${r.id}" value="${v("url")}" placeholder="https://…">
  <label for="mc${r.id}">Citações no total</label><input id="mc${r.id}" type="number" min="0" value="${v("cit")}">
  <label for="m5${r.id}">Citações nos últimos 5 anos</label><input id="m5${r.id}" type="number" min="0" value="${v("cit5")}">
  <label for="mrn${r.id}">Revista (nome correto)</label><input id="mrn${r.id}" value="${v("revNome")}">
@@ -391,11 +410,11 @@ function manHtml(r){const M=r.man||{};const v=k=>esc(M[k]??"");
  <p class="soft small">Seminal, contraponto e sustentação: use “Ajustar à mão” abaixo, ou registre um achado em texto livre aqui.</p>
  ${achadosHtml(r)}</details>`}
 function perguntas(r,base){const C=criterios(r,base||S.refs);
- const sit=x=>x.alerta?"⚠ alerta":x.ok===true?"✓ atende":x.ok===false?"✗ não":"… pendente";
+ const sit=x=>x.na?"— não se aplica":x.alerta?"⚠ alerta":x.ok===true?"✓ atende":x.ok===false?"✗ não":"… pendente";
  return `<table class="tab"><thead><tr><th>Critério</th><th>Situação</th><th>Detalhe</th><th>Origem</th></tr></thead><tbody>${C.map(x=>`<tr><td>${esc(x.nome)}${x.peso?"":" <span class=\"soft small\">(risco)</span>"}</td><td>${sit(x)}</td><td>${esc(x.txt)}${x.acao?` <div class="row">${x.acao}</div>`:""}${x.k!=="janela"?` <div class="row"><button class="link" data-act="completar" data-id="${r.id}" data-k="${x.k}">Completar à mão</button></div>`:""}${x.link?` <a href="${esc(x.link.u)}" target="_blank" rel="noopener">${esc(x.link.t)}</a>`:""}</td><td>${esc(x.de)}</td></tr>`).join("")}</tbody></table><p class="soft small">Critérios de peso: janela, seminal, citações e revista. Basta atender a um, e nenhum é obrigatório. Retratação, contraponto e sustentação são riscos e checagens, não motivos de entrada.</p>`}
 function relatoContra(r){if(!r.contra||r.contra==="nao"||r.contra==="nao-sei")return"";
  return `<div class="bloco"><b>⚠ Contraponto${r.contra==="provavelmente"?" (provável)":""}</b>\n${esc(r.contraNota||"A IA indicou contraponto, mas não trouxe os estudos. Peça: dois ou mais estudos, com nome, resumo, onde contrapõem e onde isso macula o artigo.")}</div>`}
-function htmlCampo(r){const c=campoEf(r);if(!c)return `<p class="soft small">Dados do campo ainda não buscados.</p>`;if(c.erro)return `<p class="msg">${esc(c.erro)}</p>`;
+function htmlCampo(r){const tp=tipoFonte(r);if(tp.k!=="artigo")return `<p class="soft small">Dados de citação e de revista não se aplicam: a fonte é ${esc(tp.rotulo.toLowerCase())}. ${r.campo&&r.campo.revista?`O registro que a Mesa achou no OpenAlex (“${esc(r.campo.revista.nome||"")}”) é um repositório, não um periódico, e foi ignorado.`:""}</p>`;const c=campoEf(r);if(!c)return `<p class="soft small">Dados do campo ainda não buscados.</p>`;if(c.erro)return `<p class="msg">${esc(c.erro)}</p>`;
  const idade=c.ano?anoAtual-c.ano:null;
  return `<ul class="lista"><li>Citado ${c.citacoes} vezes no total${c.ult5!=null?`, ${c.ult5} nos últimos 5 anos`:""} (maior contagem entre as fontes${c.contagens?": "+Object.entries(c.contagens).map(([k,v])=>k+" "+v).join(", "):""})</li><li>${c.retratado?'<span class="est alerta">Consta como retratado no OpenAlex. Confira antes de citar.</span>':"Sem retratação apontada no OpenAlex"}</li>${c.topico?`<li>Tema: ${esc(c.topico)}</li>`:""}</ul>`}
 function promptNucleo(r){const g=r.verif?.reg||{},c=r.campo||{};
@@ -1137,7 +1156,7 @@ document.addEventListener("click",async ev=>{
  else if(a==="texto-aberto"){b.disabled=true;b.textContent="Buscando…";const res=await buscarTextoAberto(r);S.aberto=b.dataset.oc||id;if(res==="ok")S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triarOc(o,r)});salvar();render();aviso(res==="ok"?"Texto aberto obtido, sem paginação. A triagem já rodou nas citações desta fonte.":res==="sem-oa"?"Não achei versão de texto aberto desta fonte. Anexe o Markdown na etapa 5.":"Falha ao buscar agora. Tente de novo.",res!=="ok")}
  else if(a==="fonte-ok"){S.fonteOk=S.fonteOk||{};S.fonteOk[id]=true;const rf=S.refs.find(x=>x.id===id);S.occ.forEach(o=>{if(rf&&o.refIds.includes(id))o.tri=null});salvar();render();aviso("Fonte aceita por você. Rode a triagem de novo.")}
  else if(a==="completar"){S.compl=b.dataset.id;S.aberto=b.dataset.id;render();const el=document.getElementById("man-"+b.dataset.id);if(el)el.scrollIntoView({block:"center"})}
- else if(a==="man-salvar"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){const g=k=>($(k+r.id)||{value:""}).value.trim();r.man={base:g("mb"),cit:g("mc"),cit5:g("m5"),revNome:g("mrn"),revImpacto:g("mri"),revQuartil:g("mrq"),retr:g("mrt"),data:new Date().toLocaleDateString("pt-BR")};if(!Object.entries(r.man).some(([k,v])=>k!=="data"&&k!=="base"&&v))delete r.man;S.compl=r.id;S.aberto=r.id;salvar();render();aviso(r.man?"Seus dados foram salvos e já valem nos critérios.":"Nada informado: nenhum dado seu foi gravado.")}}
+ else if(a==="man-salvar"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){const g=k=>($(k+r.id)||{value:""}).value.trim();r.man={tipo:g("mtp"),url:g("mu"),base:g("mb"),cit:g("mc"),cit5:g("m5"),revNome:g("mrn"),revImpacto:g("mri"),revQuartil:g("mrq"),retr:g("mrt"),data:new Date().toLocaleDateString("pt-BR")};if(!Object.entries(r.man).some(([k,v])=>k!=="data"&&k!=="base"&&v&&v!=="auto"))delete r.man;S.compl=r.id;S.aberto=r.id;salvar();render();aviso(r.man?"Seus dados foram salvos e já valem nos critérios.":"Nada informado: nenhum dado seu foi gravado.")}}
  else if(a==="man-limpar"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){delete r.man;S.compl=r.id;S.aberto=r.id;salvar();render()}}
  else if(a==="triar-uma"){const o=S.occ.find(x=>x.id===id);const rr=o&&ocRef(o);if(rr){o.tri=triarOc(o,rr);S.aberto=id;salvar();render()}}
  else if(a==="exp-csv"||a==="exp-bib"||a==="exp-md"){const m=S.refs.filter(x=>x.keep===true);
