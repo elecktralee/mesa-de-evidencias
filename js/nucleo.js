@@ -215,7 +215,7 @@ function repararMd(txt,opts){
       const palavras=sg.map(([a,b])=>lo.slice(a,b));
       const rk=w=>CURTAS.has(w)?0:(DICW.get(w)??(doc.has(w)?0:1e9));
       if(palavras.some(w=>w.length===1)&&tok.length<14)return tok;
-      if(palavras.some(w=>w.length>=3&&rk(w)>=20000))return tok;
+      if(tok.length<12&&palavras.some(w=>w.length>=3&&rk(w)>=20000))return tok;
       if(palavras.reduce((s,w)=>s+w.length,0)/palavras.length<3.4)return tok;
       const comum=palavras.every(w=>rk(w)<4000);
       if(!(comum||tok.length>=12))return tok;
