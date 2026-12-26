@@ -171,6 +171,57 @@ function confereFonte(ref,md){ // a fonte anexada é mesmo o artigo da referênc
   else estado=((tt.length<3&&!doi&&!sn)||head.length<400)?"sem dados":"não confere";
   return{estado,sinais,faltas};
 }
+// ---------- Reparo do Markdown: palavras coladas, cabeçalhos e rodapés repetidos, hifenização ----------
+let DICW=null;
+function carregarDic(str){if(!str)return null;DICW=new Map();str.split(" ").forEach((w,i)=>DICW.set(w,i));return DICW}
+const MAXPAL=26;const CURTAS=new Set("a i o e of in to is it on at as by an or if we be do no so up my he me us de da do em um ao as os se na no ou vs".split(" "));
+function dicPronto(){return !!DICW}
+function taxaCola(txt){const T=txt.replace(/<!--[\s\S]*?-->/g," ").replace(/https?:\/\/\S+|\S+@\S+|10\.\d{4,9}\/\S+/g," ").match(/[A-Za-zÀ-ÿ]{3,}/g)||[];if(T.length<30)return 0;return T.filter(x=>x.length>=16).length/T.length}
+function segmentar(pieceLower,doc){ // palavras (todas conhecidas) cuja junção é a peça, ou null
+  const s=pieceLower,n=s.length,N=DICW.size,lg=Math.log(Math.log(N)+1);
+  const custo=w=>{const r=DICW.get(w);const d=doc&&doc.has(w);if(r===undefined&&!d)return Infinity;
+    if(w.length<=2&&!CURTAS.has(w))return Infinity;if(w.length===3&&!d&&r>9000)return Infinity;let c=r===undefined?Infinity:Math.log((r+1)*lg+1);if(d)c=Math.min(c,Math.log(60));return c};
+  const best=new Array(n+1).fill(Infinity),prev=new Array(n+1).fill(-1);best[0]=0;
+  for(let i=1;i<=n;i++)for(let j=Math.max(0,i-MAXPAL);j<i;j++){if(best[j]===Infinity)continue;const c=best[j]+custo(s.slice(j,i));if(c<best[i]){best[i]=c;prev[i]=j}}
+  if(best[n]===Infinity)return null;const out=[];let i=n;while(i>0){out.unshift([prev[i],i]);i=prev[i]}return out;
+}
+function vocabDoc(txt){ // palavras que aparecem bem escritas (e mais de uma vez) no próprio texto: nomes e termos técnicos
+  const cont=new Map();for(const m of txt.matchAll(/(?<![A-Za-zÀ-ÿ])[A-Za-zÀ-ÿ]{3,15}(?![A-Za-zÀ-ÿ])/g)){const w=m[0].toLowerCase();cont.set(w,(cont.get(w)||0)+1)}
+  const doc=new Map();for(const [w,c] of cont){if(c<2)continue;if(DICW&&DICW.has(w)){continue}
+    const sg=DICW?segmentar(w,null):null;if(sg&&sg.length>=2&&sg.every(([a,b])=>(DICW.get(w.slice(a,b))??1e9)<20000))continue; // é cola repetida (ex.: cabeçalho de página), não palavra
+    doc.set(w,c)}
+  return doc}
+function moldura(txt){ // parágrafos curtos repetidos em 3 páginas ou mais (cabeçalho e rodapé de página)
+  const P=txt.split(/\n\s*\n/);const chave=p=>norm(p).replace(/[^a-z]/g,"");const pags=new Map();let pg=0,marcas=0;
+  P.forEach(p=>{const t=p.trim();const m=t.match(/^<!--\s*p[aá]gina\s+(\d+)\s*-->$/i);if(m){pg=+m[1];marcas++;return}
+    if(!t||t.length>120||/^<!--/.test(t))return;const k=chave(t);if(k.length<6)return;if(!pags.has(k))pags.set(k,new Set());pags.get(k).add(pg)});
+  if(marcas<3)return{texto:txt,removidos:0};
+  let removidos=0;const out=P.filter(p=>{const t=p.trim();if(!t||/^<!--/.test(t)||t.length>120)return true;const k=chave(t);if(k.length>=6&&(pags.get(k)||new Set()).size>=3){removidos++;return false}return true});
+  return{texto:out.join("\n\n"),removidos}}
+function repararMd(txt,opts){
+  opts=opts||{};let t=String(txt||"").normalize("NFC").replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n");const info={separadas:0,moldura:0,hifens:0,pontuacao:0};
+  const m=moldura(t);t=m.texto;info.moldura=m.removidos;
+  // hifenização de fim de linha
+  t=t.replace(/([a-zà-ÿ]{2})-\n([a-zà-ÿ]{2})/g,(x,a,b)=>{info.hifens++;return a+b});
+  // pontuação colada: "Fail:A", "Suicide,United", "suicide.The", "Figure2", "LIU1980"
+  t=t.replace(/([A-Za-zà-ÿ]{2}):([A-ZÀ-Ý])/g,(x,a,b)=>{info.pontuacao++;return a+": "+b}).replace(/([A-Za-zà-ÿ]{2,}),([A-Za-zÀ-ÿ]{2})/g,(x,a,b)=>{info.pontuacao++;return a+", "+b}).replace(/([a-zà-ÿ]{3})\.([A-ZÀ-Ý][a-zà-ÿ]{2})/g,(x,a,b)=>{info.pontuacao++;return a+". "+b})
+   .replace(/\b(Figure|Fig|Table|Tabela|Figura|Quadro)(\d)/g,(x,a,b)=>{info.pontuacao++;return a+" "+b}).replace(/([A-Za-z]{3,})((?:19|20)\d{2})\b/g,(x,a,b)=>{if(/^(?:doi|pmid|pmc)$/i.test(a))return x;info.pontuacao++;return a+" "+b});
+  info.cola=+(taxaCola(t)*100).toFixed(1);info.colado=opts.forcar||taxaCola(t)>0.05;
+  if(!DICW||!info.colado)return{texto:t,info};
+  const doc=vocabDoc(t);
+  t=t.split("\n").map(l=>{if(/^<!--/.test(l.trim()))return l;
+    return l.replace(/(https?:\/\/\S+|10\.\d{4,9}\/\S+)|[A-Za-zÀ-ÿ]{6,}/g,(tok,url)=>{if(url)return tok;const lo=tok.toLowerCase();if(DICW.has(lo)||doc.has(lo))return tok;
+      const sg=segmentar(lo,doc);if(!sg||sg.length<2)return tok;
+      const palavras=sg.map(([a,b])=>lo.slice(a,b));
+      const rk=w=>CURTAS.has(w)?0:(DICW.get(w)??(doc.has(w)?0:1e9));
+      if(palavras.some(w=>w.length===1)&&tok.length<14)return tok;
+      if(palavras.some(w=>w.length>=3&&rk(w)>=20000))return tok;
+      if(palavras.reduce((s,w)=>s+w.length,0)/palavras.length<3.4)return tok;
+      const comum=palavras.every(w=>rk(w)<4000);
+      if(!(comum||tok.length>=12))return tok;
+      info.separadas++;return sg.map(([a,b])=>tok.slice(a,b)).join(" ")})}).join("\n");
+  return{texto:t,info}}
+
 function parseCandidates(text){
   text=(text||"").trim();if(!text)return[];let out=[];
   if(/@\w+\s*\{/.test(text)){for(const m of text.matchAll(/@\w+\s*\{[^,]+,([\s\S]*?)\n\}/g)){const b=m[1];const f=k=>(b.match(new RegExp(k+"\\s*=\\s*[{\"]([^}\"]+)","i"))||[])[1]||"";
