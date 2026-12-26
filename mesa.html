@@ -110,7 +110,7 @@ async function repararTexto(txt){
 async function guardarMd(id,txt,origem){
  const r=await repararTexto(txt);
  if(!r.ok){S.mdInfo=S.mdInfo||{};S.mdInfo[id]={recusado:true,origem,motivo:qualidadeMd(r.texto).motivo};salvar();return{ok:false,motivo:qualidadeMd(r.texto).motivo}}
- MD[id]=r.texto;await mdPut(id,r.texto);S.mdInfo=S.mdInfo||{};S.mdInfo[id]={origem,separadas:r.info.separadas||0,moldura:r.info.moldura||0,hifens:r.info.hifens||0,pontuacao:r.info.pontuacao||0};salvar();return{ok:true,info:r.info}}
+ MD[id]=r.texto;await mdPut(id,r.texto);S.mdInfo=S.mdInfo||{};S.mdInfo[id]={origem,hash:hashTxt(r.texto),quando:new Date().toLocaleDateString("pt-BR"),separadas:r.info.separadas||0,moldura:r.info.moldura||0,hifens:r.info.hifens||0,pontuacao:r.info.pontuacao||0};salvar();return{ok:true,info:r.info}}
 async function migrarMd(){if(S.vMd===1)return;let mexeu=false;
  for(const id of Object.keys(MD)){try{const r=await repararTexto(MD[id]);if(r.ok&&r.texto!==MD[id]){MD[id]=r.texto;await mdPut(id,r.texto);S.mdInfo=S.mdInfo||{};S.mdInfo[id]={origem:"reparo de texto já guardado",separadas:r.info.separadas||0,moldura:r.info.moldura||0,hifens:r.info.hifens||0,pontuacao:r.info.pontuacao||0};mexeu=true}else if(!r.ok){S.mdInfo=S.mdInfo||{};S.mdInfo[id]={recusado:true,origem:"texto já guardado",motivo:qualidadeMd(r.texto).motivo};delete MD[id];await mdDel(id);mexeu=true}}catch(e){}}
  S.vMd=1;salvar();return mexeu}
@@ -164,6 +164,46 @@ function cartaoEvidencia(o){const rr=ocRef(o);const tri=o.tri;const ex=eixos(o);
  <div class="cmp"><div class="bloco"><b>Por que entrou</b><br>${por}</div><div class="bloco"><b>O que conferir no PDF</b><ul>${confereNoPdf(o,rr).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div></div>
  <div class="cmp"><div class="bloco"><b>1. Fidelidade da citação</b><br><span class="est ${ex.cls}">${esc(ex.fid)}</span><br>${esc(ex.fidTxt)}</div><div class="bloco"><b>2. Sustentação no conjunto</b><br><span class="est ${ex.cls2}">${esc(ex.con)}</span><br>${esc(ex.conTxt)}</div></div>
  <p class="soft small">A Mesa aponta trecho, página e motivo. Quem marca como confirmado é você, depois de olhar o PDF.</p></div>`}
+
+/* ---------- cuidados ---------- */
+const hashTxt=s=>{let a=0x811c9dc5,b=0x1b873593;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=Math.imul(b+c,2246822519)>>>0}return a.toString(16).padStart(8,"0")+b.toString(16).padStart(8,"0")+"-"+s.length};
+function coberturaRef(r){const t=MD[r.id];if(!t)return["pendente","Ainda sem texto da fonte."];const c=t.replace(/<!--[\s\S]*?-->/g,"");const i=S.mdInfo?.[r.id];
+ if(c.length<4000)return["só resumo",`Texto curto (${c.length} caracteres): provavelmente só resumo ou primeira página.`];
+ const ref=/^\s*#{0,4}\s*(references|referências|bibliography)\s*$/im.test(c),meth=/^\s*#{0,4}\s*(\d+\.?\s*)?(methods?|métodos?|metodologia|materials and methods)\s*$/im.test(c);
+ if(c.length>=15000&&(ref||meth))return["integral","Texto completo, com métodos ou referências identificados."];
+ return["parcial",`Texto com ${c.length} caracteres${ref||meth?"":", sem métodos nem referências identificados"}; pode estar incompleto.`]}
+function provRef(r){const t=MD[r.id];if(!t)return null;S.mdInfo=S.mdInfo||{};const i=S.mdInfo[r.id]=S.mdInfo[r.id]||{};const h=hashTxt(t);if(!i.hash){i.hash=h;i.quando=new Date().toLocaleDateString("pt-BR")}return{origem:i.origem||"não registrada",hash:i.hash,mudou:i.hash!==h,quando:i.quando||"",doi:r.verif?.reg?.doi||r.doi||""}}
+function lintBib(){const L=[];const m=S.refs;
+ S.dups.forEach(d=>L.push(`Duplicata provável: ${d.a} e ${d.b}.`));
+ m.filter(r=>!(r.verif?.reg?.doi||r.doi)).forEach(r=>L.push(`Referência ${r.n} sem DOI: ${r.raw.slice(0,70)}`));
+ S.occ.filter(o=>!o.refIds.length).forEach(o=>L.push(`Citação sem fonte: ${o.raw} (p. ${o.pagina}).`));
+ S.orfasRefs.forEach(r=>L.push(`Referência ${r.n} nunca citada no texto.`));
+ Object.keys(S.hl||{}).filter(id=>(S.hl[id]||[]).length&&(!S.refs.some(r=>r.id===id)||!MD[id])).forEach(id=>L.push(`Highlight órfão: a fonte ${id} não tem mais texto ou referência.`));
+ m.filter(r=>MD[r.id]&&provRef(r)?.mudou).forEach(r=>L.push(`O texto da referência ${r.n} mudou desde o registro.`));return L}
+function cuidados(){const m=S.refs.filter(r=>r.keep===true);const cob=m.map(r=>[r,coberturaRef(r)]);
+ const ret=S.refs.filter(r=>r.campo?.retratado||/Crossref aponta/.test(r.verif?.retr||"")||r.man?.retr==="sim"||achTipo(r,TIPOS_ACH[5]).length);
+ const cont=S.refs.filter(r=>r.contra&&r.contra!=="nao");const lint=lintBib();
+ const lista=(a,v)=>a.length?`<ul>${a.map(x=>`<li>${x}</li>`).join("")}</ul>`:`<p class="soft small">${v}</p>`;
+ return `<h3>Cuidados</h3><div class="cmp">
+ <div class="bloco"><b>Cobertura honesta</b>${lista(cob.map(([r,c])=>`${esc(autoresRef(r))} (${esc(r.year||"s.d.")}): <b>${c[0]}</b>. ${esc(c[1])}`),"Nenhuma referência mantida no Núcleo ainda.")}</div>
+ <div class="bloco"><b>Proveniência</b>${lista(m.filter(r=>MD[r.id]).map(r=>{const p=provRef(r);return `${esc(autoresRef(r))} (${esc(r.year||"s.d.")}): origem ${esc(p.origem)}${p.doi?`, DOI ${esc(p.doi)}`:""}, impressão ${esc(p.hash)}${p.mudou?" <b>· o texto mudou desde o registro</b>":""}`}),"Sem texto de fonte guardado.")}</div>
+ <div class="bloco"><b>Correção e retratação</b>${lista(ret.map(r=>`Referência ${r.n}: ${esc(r.raw.slice(0,80))}`),"Nenhum aviso registrado. A ausência de aviso não prova que o trabalho não foi retratado.")}</div>
+ <div class="bloco"><b>Contraponto</b>${lista(cont.map(r=>`Referência ${r.n}: ${esc(r.contra)}${r.contraNota?" · "+esc(r.contraNota):""}`),"Nenhum contraponto registrado no Núcleo.")}</div>
+ <div class="bloco"><b>Lint da biblioteca</b>${lista(lint.slice(0,30).map(esc),"Nada para revisar.")}${lint.length>30?`<p class="soft small">+ ${lint.length-30} itens.</p>`:""}</div>
+ <div class="bloco"><b>Saída sem aprisionamento</b><p class="soft small">Backup em ZIP com Markdown, RIS e JSON. A pasta continua sua, com ou sem a Mesa.</p></div></div>
+ <p class="soft small">Prudência aqui é mostrar cobertura, origem, limite e contradição.</p>`}
+function pacoteIa(m){const A=[];A.push(["mesa/pacote-ia/instrucao_auditoria.md",`# Instrução de auditoria\n\nUse só os trechos fornecidos; não use conhecimento externo. Para cada afirmação do texto em construção, aponte trecho, página e motivo na fonte indicada, e diga quando o trecho não bastar. Quem confirma é a pessoa, depois de olhar o PDF.\n\n## Afirmações e fontes\n\n`+S.occ.filter(o=>o.refIds.length).map(o=>`- ${o.frase.replace(/\s+/g," ").slice(0,300)} → ${S.refs.filter(r=>o.refIds.includes(r.id)).map(r=>autoresRef(r)+" ("+(r.year||"s.d.")+")").join("; ")}`).join("\n")]);
+ m.filter(r=>MD[r.id]).forEach(r=>A.push([`mesa/pacote-ia/artigos/${nomeMd(r)}`,MD[r.id]]));
+ if(S.doc)A.push(["mesa/pacote-ia/texto_em_construcao.md",S.doc]);return A}
+function trabalhoPasta(m){const nome="trabalho-atual";const lk=r=>`[[biblioteca/${nomeMd(r).replace(/\.md$/,"")}/artigo]]`;
+ return [[`mesa/trabalhos/${nome}/indice.md`,"# Índice do trabalho\n\n"+m.map(r=>`- ${lk(r)} · ${apaRef(r).md}`).join("\n")],[`mesa/trabalhos/${nome}/highlights.md`,"# Highlights do trabalho\n\n"+m.map(r=>{const hh=S.hl[r.id]||[];return hh.length?`## ${lk(r)}\n\n`+hh.map(x=>`> ${x.trecho}\n\n${x.motivo||"Destaque"} · p. ${x.pagina}`).join("\n\n"):""}).filter(Boolean).join("\n\n")]]}
+function mapaLigacoes(){const m=S.refs.filter(r=>r.keep===true);const lig=[];S.occ.forEach(o=>{o.refIds.forEach(id=>{const r=S.refs.find(x=>x.id===id);if(r&&r.keep===true)lig.push({o,r,d:S.dec[o.id]})})});
+ const W=720,H=Math.max(160,Math.max(m.length,S.occ.length)*28+20);const ys=(a,i)=>20+i*((H-40)/Math.max(1,a.length-1||1));
+ const oc=S.occ.filter(o=>o.refIds.some(id=>m.some(r=>r.id===id)));const cor=d=>d?(d.v==="confere"?"var(--act)":d.v==="nao"?"var(--bad)":"var(--warn)"):"var(--soft,#888)";
+ return `<h3>Mapa das ligações</h3><p class="soft small">Cada linha liga uma citação do seu texto a uma fonte mantida. A cor mostra a sua decisão (verde confere, vermelho não confere, amarelo em parte ou depois, cinza sem decisão).</p>
+ <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa das ligações entre citações e fontes" style="width:100%;max-height:480px">${lig.map(({o,r,d})=>{const i=oc.indexOf(o),j=m.indexOf(r);return `<line x1="250" y1="${ys(oc,i)}" x2="470" y2="${ys(m,j)}" stroke="${cor(d)}" stroke-width="2"/>`}).join("")}
+ ${oc.map((o,i)=>`<text x="244" y="${ys(oc,i)+4}" text-anchor="end" font-size="11" fill="currentColor">${esc(o.raw.slice(0,34))} p.${esc(o.pagina)}</text>`).join("")}
+ ${m.map((r,j)=>`<text x="476" y="${ys(m,j)+4}" font-size="11" fill="currentColor">${esc(autoresRef(r).slice(0,26))} ${esc(r.year||"")}</text>`).join("")}</svg>`}
 
 /* ---------- auxiliares ---------- */
 const anoAtual=new Date().getFullYear();
@@ -963,7 +1003,7 @@ function e8(){return `<h2>Exportação</h2><p class="soft">Arquivos gerados nest
  <div class="resumo"><div><b>${S.refs.length}</b>referências</div><div><b>${Object.keys(S.dec).length}</b>decisões</div></div>
  <div class="row"><button class="primary" data-act="exp-zip">Baixar a pasta mesa/ em ZIP</button><button data-act="exp-rel">Baixar relatório em Markdown</button><button data-act="exp-json">Baixar estado em JSON</button></div>
  <label for="impjson">Importar JSON salvo antes</label><input type="file" id="impjson" accept=".json,application/json">
- <div class="row"><button data-act="limpar">Limpar o estado deste aparelho</button></div><div id="aviso" class="msg" role="status"></div>`;
+ <div class="row"><button data-act="limpar">Limpar o estado deste aparelho</button></div><div id="aviso" class="msg" role="status"></div>${cuidados()}${mapaLigacoes()}`;
 }
 const ETAPA_FN=[e0,e1,e2,e3,e4,e5,e6,e7,e8];
 
@@ -1095,7 +1135,7 @@ function pastaMesa(){const m=S.refs.filter(r=>r.keep===true);const A=[];const se
   if(MD[r.id])A.push([dir+"artigo.md",mdObsidian(r)]);
   A.push([dir+"metadados.json",JSON.stringify({referencia:r.raw,registro:g,achados:r.achados||[],dados_do_usuario:r.man||null},null,1)]);
   A.push([dir+"auditoria.md",`# Auditoria: ${autoresRef(r)} (${r.year||"s.d."})\n\n`+criterios(r,m).map(c=>`- ${c.nome}: ${c.ok===true?"atende":c.ok===false?"não":"pendente"}. ${String(c.txt).replace(/<[^>]+>/g,"")}`).join("\n")])});
- return zipar(A)}
+ pacoteIa(m).forEach(x=>A.push(x));trabalhoPasta(m).forEach(x=>A.push(x));return zipar(A)}
 function expMdLista(m){return "# Referências mantidas\n\n"+[...m].sort((a,b)=>apaRef(a).txt.localeCompare(apaRef(b).txt,"pt")).map(r=>`- ${apaRef(r).md}`).join("\n")}
 
 /* ---------- eventos ---------- */
