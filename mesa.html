@@ -47,7 +47,7 @@ details>summary{cursor:pointer;min-height:40px;padding:var(--s1) 0}
 .ia{font-weight:600;color:var(--link);cursor:help;margin-left:var(--s1)}
 .sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:var(--s1);vertical-align:-1px}
 .bloco{background:var(--surf);border-radius:12px;padding:var(--s3);margin:var(--s2) 0;white-space:pre-wrap;word-break:break-word}
-.cmp{display:grid;gap:var(--s2)}
+.cmp{display:grid;gap:var(--s2)}.evid .af{border-left:4px solid var(--warn)}.evid ul{margin:var(--s1) 0 0 var(--s3);padding:0}
 .msg{margin:var(--s2) 0;color:var(--warn)}.msg.erro{color:var(--bad)}
 progress,meter{width:100%;height:12px}
 .barra{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:var(--s2) var(--s3);display:flex;gap:var(--s2);z-index:5}
@@ -115,6 +115,55 @@ async function migrarMd(){if(S.vMd===1)return;let mexeu=false;
  for(const id of Object.keys(MD)){try{const r=await repararTexto(MD[id]);if(r.ok&&r.texto!==MD[id]){MD[id]=r.texto;await mdPut(id,r.texto);S.mdInfo=S.mdInfo||{};S.mdInfo[id]={origem:"reparo de texto já guardado",separadas:r.info.separadas||0,moldura:r.info.moldura||0,hifens:r.info.hifens||0,pontuacao:r.info.pontuacao||0};mexeu=true}else if(!r.ok){S.mdInfo=S.mdInfo||{};S.mdInfo[id]={recusado:true,origem:"texto já guardado",motivo:qualidadeMd(r.texto).motivo};delete MD[id];await mdDel(id);mexeu=true}}catch(e){}}
  S.vMd=1;salvar();return mexeu}
 const avisoReparo=id=>{const i=(S.mdInfo||{})[id];if(!i)return"";if(i.recusado)return`<p class="msg erro"><b>Texto recusado.</b> ${esc(i.motivo||"")} Nem o reparo automático deu conta. Sem camada de texto utilizável, converta com OCR na Escrivaninha e anexe de novo.</p>`;const p=[];if(i.separadas)p.push(`${i.separadas} palavras coladas separadas`);if(i.moldura)p.push(`${i.moldura} cabeçalhos ou rodapés de página removidos`);if(i.hifens)p.push(`${i.hifens} hifenizações unidas`);if(i.pontuacao)p.push(`${i.pontuacao} pontuações coladas corrigidas`);return p.length?`<p class="msg ok small"><b>Markdown reparado automaticamente</b>: ${p.join("; ")}.</p>`:""};
+
+/* ---------- cartão de evidência (passo 7) ---------- */
+const STOPW=new Set("sobre entre quando ainda esta este esse essa estes essas seus suas pelos pelas porque também tambem todos todas muito mais menos apenas segundo conforme partir where which their there these those other about after before between during while".split(" "));
+function marcarTrecho(trecho,frase){
+ const fn=norm(frase||"");const num=new Set(fn.match(/\d+(?:[.,]\d+)?/g)||[]);
+ const tok=new Set((fn.match(/[a-z]{6,}/g)||[]).filter(w=>!STOPW.has(w)));
+ tok.forEach(w=>{(GLOS[w]||[]).forEach(e=>tok.add(e))});
+ const partes=String(trecho||"").split(/(\s+)/);let out="",aberto=false,n=0;
+ const casa=w=>{const k=norm(w).replace(/[^a-z0-9.,]/g,"").replace(/[.,]+$/,"");if(!k)return false;if(/^\d/.test(k))return num.has(k);const rad=k.length>=7?k.slice(0,k.length-2):k;return tok.has(k)||[...tok].some(t=>t.length>=6&&rad.length>=5&&(t.startsWith(rad)||rad.startsWith(t.slice(0,Math.max(5,t.length-2)))))};
+ partes.forEach(p=>{if(/^\s+$/.test(p)){out+=p;return}const m=casa(p);if(m){if(!aberto){out+="<mark>";aberto=true}n++}else if(aberto){out=out.replace(/(\s*)$/,"</mark>$1");aberto=false}out+=esc(p)});
+ if(aberto)out+="</mark>";return{html:out,n}}
+function ligacoesTrecho(t){const L=[];const re=/\b(Figure|Fig\.|Figura|Table|Tabela)\s*(\d+[A-Za-z]?)/g;let m;while((m=re.exec(t||""))){const r=/^(figure|fig|figura)/i.test(m[1])?"Figura":"Tabela";const k=r+" "+m[2];if(!L.includes(k))L.push(k)}return L}
+function confereNoPdf(o,rr){const P=[];const tri=o.tri;
+ const nf=(o.frase.replace(o.raw||"","").match(/\d+(?:[.,]\d+)?\s?%?/g)||[]).filter(x=>x.trim().length>=2);
+ if(tri&&tri.trecho)P.push(`Abrir ${tri.pagina&&rr&&temPag(MD[rr.id])?"a página "+tri.pagina:"o trecho"}${tri.secao?" (seção "+tri.secao+")":""} e ler a frase inteira no original.`);
+ else P.push("Procurar no PDF a passagem que sustenta a frase: a Mesa não localizou trecho candidato.");
+ if(nf.length)P.push(`Confirmar os números citados (${[...new Set(nf.map(x=>x.trim()))].slice(0,4).join(", ")}) com a mesma medida e população.`);
+ if(tri&&/tabela|colunas/i.test(tri.motivo||""))P.push("Conferir o alinhamento da tabela: a conversão separou as colunas.");
+ if(o.alvo)P.push("A frase tem mais de uma citação: ver só o trecho avaliado para esta fonte.");
+ P.push("Ver se o efeito vale para a população que o seu texto descreve.");return P}
+function eixos(o){
+ const tri=o.tri;let fid,fidTxt,cls="aviso";
+ if(!tri){fid="Sem texto da fonte";fidTxt="Nenhum Markdown anexado para esta fonte; não há o que comparar.";cls="aviso"}
+ else if(tri.estado==="fonte não confere"){fid="Fonte anexada não confere";fidTxt=tri.motivo||"";cls="alerta"}
+ else if(tri.estado==="consta forte"){fid="Termos e números no trecho";fidTxt="Os termos e números da frase aparecem juntos no trecho. Isso indica correspondência formal, não que o sentido seja o mesmo.";cls="ok"}
+ else if(tri.estado==="consta parcial"){fid="Aparece em parte";fidTxt=tri.motivo||"Parte dos termos ou números aparece no trecho.";cls="aviso"}
+ else if(tri.estado==="consta diferente"){fid="Consta diferente";fidTxt=tri.motivo||"Termos próximos, mas números ou afirmação divergem.";cls="alerta"}
+ else{fid="Não localizado";fidTxt=tri.motivo||"A Mesa não achou trecho correspondente.";cls="alerta"}
+ const irm=S.occ.filter(x=>x.frase===o.frase&&x.pos===o.pos);const fontes=[...new Set(irm.flatMap(x=>x.refIds))];
+ const com=fontes.filter(id=>irm.some(x=>x.refIds.includes(id)&&x.tri&&/^consta (forte|parcial)$/.test(x.tri.estado))).length;
+ const refs=S.refs.filter(r=>fontes.includes(r.id));
+ const lim=[];refs.forEach(r=>{const t=tipoFonte(r);if(t!=="artigo")lim.push(`${autoresRef(r)} (${r.year||"s.d."}) não é artigo revisado por pares (${TIPOS_FONTE[t]||t})`);if(r.contra&&r.contra!=="nao")lim.push(`há contraponto registrado para ${autoresRef(r)}`);if(r.man?.retr==="sim")lim.push(`${autoresRef(r)} tem retratação ou correção apontada`)});
+ let con,conTxt,cls2;
+ if(!fontes.length){con="Sem fonte";conTxt="A citação não tem referência correspondente.";cls2="alerta"}
+ else if(!com){con="Sem apoio localizado";conTxt=`Nenhuma das ${fontes.length} fonte(s) desta frase teve trecho localizado.`;cls2="alerta"}
+ else if(lim.length||com<fontes.length){con="Apoio com limite";conTxt=`${com} de ${fontes.length} fonte(s) desta frase com trecho localizado.${lim.length?" Limites: "+lim.join("; ")+".":""}`;cls2="aviso"}
+ else{con="Apoio convergente";conTxt=`${com} de ${fontes.length} fonte(s) desta frase com trecho localizado, sem limite registrado.`;cls2="ok"}
+ return{fid,fidTxt,cls,con,conTxt,cls2}}
+function cartaoEvidencia(o){const rr=ocRef(o);const tri=o.tri;const ex=eixos(o);
+ const mk=tri&&tri.trecho?marcarTrecho(tri.trecho,o.alvo||o.frase.replace(o.raw||"","")):null;
+ const lig=tri&&tri.trecho?ligacoesTrecho(tri.trecho):[];
+ const chips=tri&&tri.trecho?[tri.pagina&&rr&&temPag(MD[rr.id])?"Página "+tri.pagina:"Sem paginação",tri.secao,tri.paragrafo?"Parágrafo "+tri.paragrafo:"",...lig.map(x=>x+" ligada")].filter(Boolean):[];
+ const por=tri?(tri.trecho?`${esc(tri.motivo||"")}${mk&&mk.n?` Foram marcadas ${mk.n} palavra(s) ou número(s) em comum com a frase.`:""}`:"A Mesa não encontrou trecho candidato nesta fonte."):"Sem Markdown desta fonte, não há trecho para mostrar.";
+ return `<div class="evid">
+ <div class="bloco af"><div class="soft small">AFIRMAÇÃO DO SEU TEXTO · ${esc(o.raw)}</div>${frasePt(o)}</div>
+ ${tri&&tri.trecho?`<div class="bloco"><div class="soft small">TRECHO QUE SUSTENTA · ${esc(rr?autoresRef(rr)+" ("+(rr.year||"s.d.")+")":"fonte")}</div>${mk.html}<div class="row">${chips.map(c=>`<span class="est">${esc(c)}</span>`).join(" · ")}</div></div>`:""}
+ <div class="cmp"><div class="bloco"><b>Por que entrou</b><br>${por}</div><div class="bloco"><b>O que conferir no PDF</b><ul>${confereNoPdf(o,rr).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div></div>
+ <div class="cmp"><div class="bloco"><b>1. Fidelidade da citação</b><br><span class="est ${ex.cls}">${esc(ex.fid)}</span><br>${esc(ex.fidTxt)}</div><div class="bloco"><b>2. Sustentação no conjunto</b><br><span class="est ${ex.cls2}">${esc(ex.con)}</span><br>${esc(ex.conTxt)}</div></div>
+ <p class="soft small">A Mesa aponta trecho, página e motivo. Quem marca como confirmado é você, depois de olhar o PDF.</p></div>`}
 
 /* ---------- auxiliares ---------- */
 const anoAtual=new Date().getFullYear();
@@ -873,7 +922,7 @@ function e7(){
  const cab=`<h2>Decisão</h2><meter min="0" max="${S.occ.length}" value="${feitas}" aria-label="Citações decididas"></meter><p class="soft">${feitas} de ${S.occ.length} decididas. Você decide; a Mesa resume os sinais.</p>`;
  if(!o)return cab+`<p><b>Todas as citações têm decisão.</b></p>${resumoDec()}<div class="row"><button class="primary" data-ir="8">Ir para Exportação</button><button data-act="desfazer" ${S.hist.length?"":"disabled"}>Desfazer a última</button></div>`;
  const t=termometro(o);const sug=["nao","nao","depois","parcial","confere"][t.idx];
- return cab+`<h3>${rotuloOc(o)}</h3>${htmlTermo(o)}<p class="soft small">Sugestão da Mesa: <b>${esc(OPC[sug])}</b>. Você pode seguir ou discordar.</p>${trecho(o)}
+ return cab+`<h3>${rotuloOc(o)}</h3>${htmlTermo(o)}<p class="soft small">Sugestão da Mesa: <b>${esc(OPC[sug])}</b>. Você pode seguir ou discordar.</p>${cartaoEvidencia(o)}<details><summary>Comparação completa (corpo, referência, fonte)</summary>${trecho(o)}</details>
  <div class="row"><button class="primary" data-dec="confere">1 · Confere</button><button data-dec="parcial">2 · Confere em parte</button><button data-dec="nao">3 · Não confere</button><button data-dec="depois">4 · Deixar para depois</button></div>
  <div class="row"><button data-act="desfazer" ${S.hist.length?"":"disabled"}>Z · Desfazer a última</button></div>
  <p class="soft small">Atalhos: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> e <kbd>Z</kbd>.</p>`;
