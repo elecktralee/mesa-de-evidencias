@@ -286,10 +286,11 @@ function criterios(r,base){r={...r,sust:r.sust||achSust(r)};const g=r.verif?.reg
   else{semTxt+=" A Mesa varreu os citantes disponíveis e não achou frase de crédito de origem. Sem prova, não é marcado como seminal.";acS=acaoBuscar(r,"Buscar de novo")+" Para procurar à mão: "+linksCitantes(r)}}
  C.push({k:"seminal",nome:"Seminal",peso:true,ok:sem,txt:semTxt,de:r.seminal?"você / IA ✦":"Mesa, citantes ("+(c?.via||"OpenAlex")+")",acao:acS});
  const topc=c&&quartil(c.citacoes,base.map(x=>x.campo?.citacoes));
- C.push({k:"cit",nome:"Citações",peso:true,ok:c?topc:null,txt:c?`${c.citacoes} no total (${Object.entries(c.contagens||{OpenAlex:c.citacoes}).map(([k,v])=>k+" "+v).join(", ")}), ${c.ult5!=null?c.ult5+" nos últimos 5 anos":"últimos 5 anos não informados pela fonte da maior contagem"}${topc?"; entre os mais citados do texto":""}.`:"Dados do campo ainda não buscados.",de:"OpenAlex"});
+ C.push({k:"cit",nome:"Citações",peso:true,ok:c?topc:null,txt:c?`${c.citacoes} no total (${Object.entries(c.contagens||{OpenAlex:c.citacoes}).map(([k,v])=>k+" "+v).join(", ")}), ${c.ult5!=null?c.ult5+" nos últimos 5 anos":"últimos 5 anos não informados pela fonte da maior contagem"}${topc?"; entre os mais citados do texto":""}.`:"Dados do campo ainda não buscados.",de:r.man&&r.man.cit!==""&&r.man.cit!=null?"OpenAlex e seu dado":"OpenAlex"});
  const rv=c?.revista,topr=rv&&quartil(rv.impacto,base.map(x=>x.campo?.revista?.impacto));
  const nomeRev=rv?.nome||g.revista||"";const lkRev=nomeRev?{t:"conferir o fator de impacto oficial (Scimago)",u:"https://www.scimagojr.com/journalsearch.php?q="+encodeURIComponent(nomeRev)}:null;
- C.push({k:"fi",nome:"Revista",peso:true,ok:c?(rv&&rv.impacto!=null?!!topr:null):null,txt:rv?`${rv.nome}: fator de impacto aproximado (média de citações em 2 anos) ${rv.impacto!=null?rv.impacto.toFixed(2):"s/d"}, índice h ${rv.h??"s/d"}, ${rv.obras??"s/d"} trabalhos publicados${topr?"; entre as de maior impacto do texto":""}. Não é o fator do JCR.`:(c?`Sem dados abertos desta revista${nomeRev?" ("+nomeRev+")":""}. O fator de impacto oficial exige consulta ao JCR ou ao Scimago.`:"Dados do campo ainda não buscados."),de:"OpenAlex (indicador, não prova de qualidade)",link:lkRev,acao:!c?acaoBuscar(r):""});
+ const rvm=rv&&rv.manual;
+ C.push({k:"fi",nome:"Revista",peso:true,ok:rvm?(rv.quartil?rv.quartil==="Q1":(rv.impacto!=null?!!topr:null)):(c?(rv&&rv.impacto!=null?!!topr:null):null),txt:rvm?`${rv.nome||"Revista"}: ${rv.impacto!=null?"fator de impacto "+rv.impacto+" ":""}${rv.quartil?"quartil "+rv.quartil+" ":""}— informado por você${rv.base?" ("+rv.base+")":""}.${rv.quartil?" Só o quartil Q1 conta como atendido.":""}`:rv?`${rv.nome}: fator de impacto aproximado (média de citações em 2 anos) ${rv.impacto!=null?rv.impacto.toFixed(2):"s/d"}, índice h ${rv.h??"s/d"}, ${rv.obras??"s/d"} trabalhos publicados${topr?"; entre as de maior impacto do texto":""}. Não é o fator do JCR.`:(c?`Sem dados abertos desta revista${nomeRev?" ("+nomeRev+")":""}. O fator de impacto oficial exige consulta ao JCR ou ao Scimago.`:"Dados do campo ainda não buscados."),de:rvm?"Você (dado manual)":"OpenAlex (indicador, não prova de qualidade)",link:lkRev,acao:!c?acaoBuscar(r):""});
  const ret=c?.retratado||/Crossref aponta/.test(r.verif?.retr||"");
  C.push({k:"retr",nome:"Retratação ou correção",peso:false,alerta:ret,ok:ret?false:(c||r.verif?.estado==="verificada"?true:null),txt:ret?"Consta retratação ou correção. Confira antes de citar.":"Sem aviso nas fontes consultadas (isso não prova que não exista).",de:"Crossref e OpenAlex"});
  const ct=r.contra,sn=c?.sinais||[];
@@ -308,12 +309,25 @@ function sugestaoNucleo(r,base){const C=criterios(r,base);const ret=C.find(x=>x.
  if(at.length)return`Sugestão da Mesa: manter. Atende a ${at.length} critério(s): ${at.join(", ")}. Nenhum critério é obrigatório sozinho.`;
  const pend=C.filter(x=>x.peso&&x.ok===null).length;
  return pend?"Sugestão da Mesa: aguardar. Ainda há critérios sem dados; busque os dados do campo.":"Sugestão da Mesa: nenhum critério de peso atendido. Considere descartar, ou mantenha com justificativa sua."}
+function manHtml(r){const M=r.man||{};const v=k=>esc(M[k]??"");
+ return `<details id="man-${r.id}" ${S.compl===r.id?"open":""}><summary>Completar à mão o que falta (citações, revista, retratação)</summary>
+ <p class="soft small">Para o que você achou em Google Acadêmico, Scopus, Scimago, CAPES e outras bases. O que você informar vale no lugar do dado da Mesa, aparece como “seu dado” nos critérios e entra no relatório. Campo em branco não muda nada.</p>
+ <label for="mb${r.id}">Onde você viu</label><input id="mb${r.id}" list="bases-lista" value="${v("base")}" placeholder="ex.: Google Acadêmico, Scopus, Scimago">
+ <label for="mc${r.id}">Citações no total</label><input id="mc${r.id}" type="number" min="0" value="${v("cit")}">
+ <label for="m5${r.id}">Citações nos últimos 5 anos</label><input id="m5${r.id}" type="number" min="0" value="${v("cit5")}">
+ <label for="mrn${r.id}">Revista (nome correto)</label><input id="mrn${r.id}" value="${v("revNome")}">
+ <label for="mri${r.id}">Fator de impacto (se tiver)</label><input id="mri${r.id}" type="number" step="0.01" min="0" value="${v("revImpacto")}">
+ <label for="mrq${r.id}">Quartil da revista</label><select id="mrq${r.id}">${["","Q1","Q2","Q3","Q4"].map(q=>`<option value="${q}" ${M.revQuartil===q?"selected":""}>${q||"não informado"}</option>`).join("")}</select>
+ <label for="mrt${r.id}">Retratação ou correção</label><select id="mrt${r.id}"><option value="" ${!M.retr?"selected":""}>não informado</option><option value="sim" ${M.retr==="sim"?"selected":""}>Consta retratação ou correção</option></select>
+ <div class="row"><button class="primary" data-act="man-salvar" data-id="${r.id}">Salvar meus dados</button>${r.man?`<button data-act="man-limpar" data-id="${r.id}">Apagar meus dados</button>`:""}</div>
+ <p class="soft small">Seminal, contraponto e sustentação: use “Ajustar à mão” abaixo, ou registre um achado em texto livre aqui.</p>
+ ${achadosHtml(r)}</details>`}
 function perguntas(r,base){const C=criterios(r,base||S.refs);
  const sit=x=>x.alerta?"⚠ alerta":x.ok===true?"✓ atende":x.ok===false?"✗ não":"… pendente";
- return `<table class="tab"><thead><tr><th>Critério</th><th>Situação</th><th>Detalhe</th><th>Origem</th></tr></thead><tbody>${C.map(x=>`<tr><td>${esc(x.nome)}${x.peso?"":" <span class=\"soft small\">(risco)</span>"}</td><td>${sit(x)}</td><td>${esc(x.txt)}${x.acao?` <div class="row">${x.acao}</div>`:""}${x.link?` <a href="${esc(x.link.u)}" target="_blank" rel="noopener">${esc(x.link.t)}</a>`:""}</td><td>${esc(x.de)}</td></tr>`).join("")}</tbody></table><p class="soft small">Critérios de peso: janela, seminal, citações e revista. Basta atender a um, e nenhum é obrigatório. Retratação, contraponto e sustentação são riscos e checagens, não motivos de entrada.</p>`}
+ return `<table class="tab"><thead><tr><th>Critério</th><th>Situação</th><th>Detalhe</th><th>Origem</th></tr></thead><tbody>${C.map(x=>`<tr><td>${esc(x.nome)}${x.peso?"":" <span class=\"soft small\">(risco)</span>"}</td><td>${sit(x)}</td><td>${esc(x.txt)}${x.acao?` <div class="row">${x.acao}</div>`:""}${x.k!=="janela"?` <div class="row"><button class="link" data-act="completar" data-id="${r.id}" data-k="${x.k}">Completar à mão</button></div>`:""}${x.link?` <a href="${esc(x.link.u)}" target="_blank" rel="noopener">${esc(x.link.t)}</a>`:""}</td><td>${esc(x.de)}</td></tr>`).join("")}</tbody></table><p class="soft small">Critérios de peso: janela, seminal, citações e revista. Basta atender a um, e nenhum é obrigatório. Retratação, contraponto e sustentação são riscos e checagens, não motivos de entrada.</p>`}
 function relatoContra(r){if(!r.contra||r.contra==="nao"||r.contra==="nao-sei")return"";
  return `<div class="bloco"><b>⚠ Contraponto${r.contra==="provavelmente"?" (provável)":""}</b>\n${esc(r.contraNota||"A IA indicou contraponto, mas não trouxe os estudos. Peça: dois ou mais estudos, com nome, resumo, onde contrapõem e onde isso macula o artigo.")}</div>`}
-function htmlCampo(r){const c=r.campo;if(!c)return `<p class="soft small">Dados do campo ainda não buscados.</p>`;if(c.erro)return `<p class="msg">${esc(c.erro)}</p>`;
+function htmlCampo(r){const c=campoEf(r);if(!c)return `<p class="soft small">Dados do campo ainda não buscados.</p>`;if(c.erro)return `<p class="msg">${esc(c.erro)}</p>`;
  const idade=c.ano?anoAtual-c.ano:null;
  return `<ul class="lista"><li>Citado ${c.citacoes} vezes no total${c.ult5!=null?`, ${c.ult5} nos últimos 5 anos`:""} (maior contagem entre as fontes${c.contagens?": "+Object.entries(c.contagens).map(([k,v])=>k+" "+v).join(", "):""})</li><li>${c.retratado?'<span class="est alerta">Consta como retratado no OpenAlex. Confira antes de citar.</span>':"Sem retratação apontada no OpenAlex"}</li>${c.topico?`<li>Tema: ${esc(c.topico)}</li>`:""}</ul>`}
 function promptNucleo(r){const g=r.verif?.reg||{},c=r.campo||{};
@@ -625,6 +639,7 @@ function e2(){
  <div id="aviso" class="msg" role="status"></div>
  ${barraMarcas(base)}<ul class="lista">${base.filter(r=>{const f=S.filtroMarca;if(!f)return true;const ms=marcas(r,base).map(m=>m[0]);return f==="sem"?!ms.length:ms.includes(f)}).map(r=>{const g=r.verif.reg||{};return `<details ${S.aberto===r.id?"open":""} data-ab="${r.id}"><summary><span class="sw" style="background:hsl(${hue(g.revista)} 55% 45%)"></span>${r.n}. ${esc((g.titulo||r.raw).slice(0,70))} · ${esc(g.ano||"s/a")} ${chipsMarcas(r,base)}${r.contra&&r.contra!=="nao"&&r.contra!=="nao-sei"?" · ⚠ contraponto":""}${false?" · contraponto "+esc(r.contra):""} · <span class="est ${r.keep===true?"ok":r.keep===false?"aviso":""}">${r.keep===true?"mantida":r.keep===false?"descartada":"sem decisão"}</span></summary>
  <h3>Perguntas do núcleo</h3>${perguntas(r,base)}
+ ${manHtml(r)}
  ${relatoContra(r)}
  <h3>Dados levantados pela Mesa</h3>${htmlCampo(r)}
  <p><b>${esc(sugestaoNucleo(r,base))}</b></p>
@@ -693,11 +708,16 @@ function painelBases(r){const g=r.verif?.reg||{};const t=g.titulo||tituloDe(r.ra
  <table class="tab"><thead><tr><th>Base</th><th>Abrir</th><th>Consulta pronta</th></tr></thead><tbody>${BASES_INFO.map(([n,u])=>`<tr><td>${esc(n)}</td><td>${u?`<a href="${esc(u)}" target="_blank" rel="noopener">abrir</a>`:"sem endereço público conhecido"}</td><td><button class="link" data-act="copiar-txt" data-txt="${esc(t)}">Copiar título</button></td></tr>`).join("")}</tbody></table></details>`}
 const TIPOS_ACH=["Citações (informe o número)","Seminal (frase de crédito de origem)","Contraponto","Sustentação: vários grupos","Sustentação: isolado","Retratação ou correção","Referência existe e confere","Outro (só registro)"];
 const achTipo=(r,t)=>(r.achados||[]).filter(a=>a.tipo===t);
-function campoEf(r){const A=r.achados||[];if(!A.length)return r.campo;const c=r.campo?{...r.campo,contagens:{...(r.campo.contagens||{OpenAlex:r.campo.citacoes})},semInd:[...(r.campo.semInd||[])],sinais:[...(r.campo.sinais||[])]}:{citacoes:0,contagens:{},ult5:null,semInd:[],sinais:[],varridos:0,via:"seus achados"};
+function aplicaMan(c,M){const b=(M.base||"sua consulta")+" (seu dado)";const n=x=>x===""||x==null||isNaN(+x)?null:+x;
+ if(n(M.cit)!=null){c.contagens[b]=n(M.cit);c.citacoes=n(M.cit)}
+ if(n(M.cit5)!=null)c.ult5=n(M.cit5);
+ if(M.revNome||n(M.revImpacto)!=null||M.revQuartil)c.revista={...(c.revista||{}),nome:M.revNome||c.revista?.nome||"",impacto:n(M.revImpacto)!=null?n(M.revImpacto):(M.revNome?null:(c.revista?.impacto??null)),quartil:M.revQuartil||"",manual:true,base:M.base||""};
+ if(M.retr==="sim")c.retratado=true;return c}
+function campoEf(r){const A=r.achados||[],M=r.man;if(!A.length&&!M)return r.campo;const c=r.campo?{...r.campo,contagens:{...(r.campo.contagens||{OpenAlex:r.campo.citacoes})},semInd:[...(r.campo.semInd||[])],sinais:[...(r.campo.sinais||[])]}:{citacoes:0,contagens:{},ult5:null,semInd:[],sinais:[],varridos:0,via:"seus achados"};
  A.forEach(a=>{if(a.tipo===TIPOS_ACH[0]){const n=parseInt((a.texto.match(/\d[\d.]*/)||[""])[0].replace(/\./g,""));if(!isNaN(n)){c.contagens[a.base+" (seu achado)"]=n;if(n>(c.citacoes||0)){c.citacoes=n;c.ult5=null}}}
   else if(a.tipo===TIPOS_ACH[1])c.semInd.push({trecho:a.texto,titulo:a.base+" (seu achado)",ano:a.data.slice(-4),doi:""});
   else if(a.tipo===TIPOS_ACH[2]){c.sinais.push({trecho:a.texto,titulo:a.base+" (seu achado)",ano:a.data.slice(-4)});c.varridos=Math.max(1,c.varridos||0)}
-  else if(a.tipo===TIPOS_ACH[5])c.retratado=true});return c}
+  else if(a.tipo===TIPOS_ACH[5])c.retratado=true});if(M)aplicaMan(c,M);return c}
 function achSust(r){return achTipo(r,TIPOS_ACH[3]).length?"vários grupos":achTipo(r,TIPOS_ACH[4]).length?"isolado":""}
 function achadosHtml(r){const A=r.achados||[];return `<h4>Achados seus em outras bases</h4><p class="soft small">Para o que você encontrou em CAPES, Scopus, Embase, Elicit e outras bases que a Mesa não alcança: registre a base, o achado e, se quiser, o link. Entra no relatório e no cartão da referência.</p>
  ${A.length?`<ul class="lista">${A.map((a,i)=>`<li><b>${esc(a.base)}</b> · ${esc(a.tipo||"")} · ${esc(a.data)}<br>${esc(a.texto)}${a.link?` · <a href="${esc(a.link)}" target="_blank" rel="noopener">link</a>`:""} <button class="link" data-act="achado-del" data-id="${r.id}" data-i="${i}">remover</button></li>`).join("")}</ul>`:""}
@@ -823,6 +843,7 @@ function resumoDec(){const c={};Object.values(S.dec).forEach(d=>c[d.v]=(c[d.v]||
 function relatorio(){
  const L=[`# Relatório da Mesa — ${new Date().toLocaleDateString("pt-BR")}`,"",`Referências: ${S.refs.length} · citações: ${S.occ.length} · órfãs: ${S.orfasCorpo.length+S.orfasRefs.length} · duplicadas: ${S.dups.length}`,"","## Conferência bibliográfica"];
  S.refs.forEach(r=>L.push(`- ${r.n}. ${estadoVerif(r)[0]} — ${r.raw.slice(0,140)}${r.verif?.motivo?` (${r.verif.motivo})`:""}`));
+ L.push("","## Dados informados pelo usuário");S.refs.filter(r=>r.man).forEach(r=>{const M=r.man;L.push(`- ${r.n}. ${M.base||"sem base"} (${M.data}): ${[M.cit!==""&&M.cit!=null?"citações "+M.cit:"",M.cit5?"últimos 5 anos "+M.cit5:"",M.revNome?"revista "+M.revNome:"",M.revImpacto?"impacto "+M.revImpacto:"",M.revQuartil?"quartil "+M.revQuartil:"",M.retr==="sim"?"retratação ou correção":""].filter(Boolean).join("; ")}`)});
  L.push("","## Achados do usuário em outras bases");S.refs.filter(r=>(r.achados||[]).length).forEach(r=>r.achados.forEach(a=>L.push(`- ${r.n}. ${a.base} (${a.data}): ${a.texto}${a.link?" "+a.link:""}`)));
  L.push("","## Núcleo");S.refs.filter(r=>r.keep!==undefined).forEach(r=>L.push(`- ${r.n}. ${r.keep?"mantida":"descartada"} · ${seminalChip(r)}${r.prova?` · prova: ${r.prova}`:""}${r.contra&&r.contra!=="nao"?` · contraponto ${r.contra}: ${r.contraNota||""}`:""}`));
  L.push("","## Citações");S.occ.forEach(o=>{const d=S.dec[o.id];L.push(`- ${o.raw} (p. ${o.pagina}): ${d?OPC[d.v]:"sem decisão"}${o.tri?` · triagem: ${o.tri.estado}`:""} · termômetro: ${termometro(o).faixa}${(S.col["o:"+o.id]||[]).length?" · "+S.col["o:"+o.id].length+" colagem(ns) de IA ✦":""}${S.ia[o.id]?" · resposta de IA registrada ✦":""}`)});
@@ -964,7 +985,7 @@ function pastaMesa(){const m=S.refs.filter(r=>r.keep===true);const A=[];const se
  A.push(["mesa/decisoes.md","# Decisões\n\n"+S.occ.map(o=>{const d=S.dec[o.id];return `- ${o.raw} (p. ${o.pagina}): ${d?OPC[d.v]:"sem decisão"}`}).join("\n")]);
  m.forEach(r=>{const g=r.verif?.reg||{};const id=nomeMd(r).replace(/\.md$/,"");const dir=`mesa/biblioteca/${id}/`;
   if(MD[r.id])A.push([dir+"artigo.md",mdObsidian(r)]);
-  A.push([dir+"metadados.json",JSON.stringify({referencia:r.raw,registro:g,achados:r.achados||[]},null,1)]);
+  A.push([dir+"metadados.json",JSON.stringify({referencia:r.raw,registro:g,achados:r.achados||[],dados_do_usuario:r.man||null},null,1)]);
   A.push([dir+"auditoria.md",`# Auditoria: ${autoresRef(r)} (${r.year||"s.d."})\n\n`+criterios(r,m).map(c=>`- ${c.nome}: ${c.ok===true?"atende":c.ok===false?"não":"pendente"}. ${String(c.txt).replace(/<[^>]+>/g,"")}`).join("\n")])});
  return zipar(A)}
 function expMdLista(m){return "# Referências mantidas\n\n"+[...m].sort((a,b)=>apaRef(a).txt.localeCompare(apaRef(b).txt,"pt")).map(r=>`- ${apaRef(r).md}`).join("\n")}
@@ -1026,6 +1047,9 @@ document.addEventListener("click",async ev=>{
  else if(a==="copiar-txt"){copiar(b.dataset.txt,A)}
  else if(a==="texto-aberto"){b.disabled=true;b.textContent="Buscando…";const res=await buscarTextoAberto(r);S.aberto=b.dataset.oc||id;if(res==="ok")S.occ.forEach(o=>{if(o.refIds.includes(r.id)&&ocRef(o))o.tri=triarOc(o,r)});salvar();render();aviso(res==="ok"?"Texto aberto obtido, sem paginação. A triagem já rodou nas citações desta fonte.":res==="sem-oa"?"Não achei versão de texto aberto desta fonte. Anexe o Markdown na etapa 5.":"Falha ao buscar agora. Tente de novo.",res!=="ok")}
  else if(a==="fonte-ok"){S.fonteOk=S.fonteOk||{};S.fonteOk[id]=true;const rf=S.refs.find(x=>x.id===id);S.occ.forEach(o=>{if(rf&&o.refIds.includes(id))o.tri=null});salvar();render();aviso("Fonte aceita por você. Rode a triagem de novo.")}
+ else if(a==="completar"){S.compl=b.dataset.id;S.aberto=b.dataset.id;render();const el=document.getElementById("man-"+b.dataset.id);if(el)el.scrollIntoView({block:"center"})}
+ else if(a==="man-salvar"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){const g=k=>($(k+r.id)||{value:""}).value.trim();r.man={base:g("mb"),cit:g("mc"),cit5:g("m5"),revNome:g("mrn"),revImpacto:g("mri"),revQuartil:g("mrq"),retr:g("mrt"),data:new Date().toLocaleDateString("pt-BR")};if(!Object.entries(r.man).some(([k,v])=>k!=="data"&&k!=="base"&&v))delete r.man;S.compl=r.id;S.aberto=r.id;salvar();render();aviso(r.man?"Seus dados foram salvos e já valem nos critérios.":"Nada informado: nenhum dado seu foi gravado.")}}
+ else if(a==="man-limpar"){const r=S.refs.find(x=>x.id===b.dataset.id);if(r){delete r.man;S.compl=r.id;S.aberto=r.id;salvar();render()}}
  else if(a==="triar-uma"){const o=S.occ.find(x=>x.id===id);const rr=o&&ocRef(o);if(rr){o.tri=triarOc(o,rr);S.aberto=id;salvar();render()}}
  else if(a==="exp-csv"||a==="exp-bib"||a==="exp-md"){const m=S.refs.filter(x=>x.keep===true);
   if(a==="exp-csv")baixar("mesa-zotero.csv",expCsv(m),"text/csv;charset=utf-8");else if(a==="exp-bib")baixar("mesa-referencias.bib",expBib(m));else baixar("mesa-referencias.md",expMdLista(m));
